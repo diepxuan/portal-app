@@ -25,7 +25,11 @@ import type { ApiError } from './types';
  * domain production, KHÔNG trỏ `portal.diepxuan.corp` (LAN nội bộ) — nếu lọt
  * vào bản phát hành thì app trên máy người dùng thật sẽ không kết nối được.
  */
-const API_BASE_URL = process.env.EXPO_PUBLIC_API_BASE_URL ?? 'https://portal.diepxuan.io.vn/api/v1';
+const RAW_BASE_URL =
+  process.env.EXPO_PUBLIC_API_BASE_URL ?? 'https://portal.diepxuan.io.vn/api/v1';
+
+/** Bỏ '/' cuối để ghép path không sinh '//' hoặc dính liền. */
+const API_BASE_URL = RAW_BASE_URL.replace(/\/+$/, '');
 
 /** Timeout mặc định cho mỗi request (ms) — tránh treo UI khi mạng chậm. */
 const DEFAULT_TIMEOUT_MS = 20_000;
@@ -90,7 +94,9 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
   signal?.addEventListener('abort', onAbort);
 
   try {
-    const response = await fetch(`${API_BASE_URL}${path}`, {
+    // Chuẩn hoá path: luôn có đúng một '/' giữa base và path.
+    const normalizedPath = path.startsWith('/') ? path : `/${path}`;
+    const response = await fetch(`${API_BASE_URL}${normalizedPath}`, {
       method,
       headers,
       body: body === undefined ? undefined : JSON.stringify(body),
