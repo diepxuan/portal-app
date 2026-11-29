@@ -143,10 +143,10 @@ export default function LoginScreen() {
           </View>
 
           <View style={styles.notice}>
-            <Text style={styles.noticeTitle}>Đang chờ API từ Portal</Text>
+            <Text style={styles.noticeTitle}>Tài khoản Portal</Text>
             <Text style={styles.noticeBody}>
-              App đã sẵn sàng phần đăng nhập, nhưng Portal chưa mở endpoint
-              auth/login. Khi API có, màn hình này hoạt động ngay không cần sửa code.
+              Dùng chính tài khoản Portal bạn dùng trên web. Nếu quên mật khẩu,
+              hãy đặt lại trên Portal rồi đăng nhập lại ở đây.
             </Text>
           </View>
         </ScrollView>

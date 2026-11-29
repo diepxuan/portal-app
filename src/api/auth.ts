@@ -1,29 +1,38 @@
 /**
- * Tầng gọi API auth — đúng contract docs/API-CONTRACT.md §2.
+ * Tầng gọi API auth — theo endpoint THẬT của Portal.
  *
- * TRẠNG THÁI THẬT (kiểm chứng 2026-11-27 trên /data/portal):
- * - `routes/api.php` chỉ có `GET /api/user`, KHÔNG có auth/login|logout|me
- * - Fortify + Jetstream có sẵn (đăng nhập email/password + 2FA) nhưng chỉ phục vụ web
- * - Sanctum đã cài (`HasApiTokens` trong App\Models\User) nhưng `expiration = null`
+ * Đã đối chiếu code, không suy đoán:
+ * - `diepxuan/laravel-catalog/routes/api.php`: auth/token, auth/revoke, me
+ * - `diepxuan/laravel-catalog/src/Http/Api/V1/AuthController.php`
+ * - `diepxuan/laravel-catalog/src/Http/Api/V1/MeController.php`
  *
- * Vì vậy các hàm dưới đây CHƯA hoạt động. Chúng được viết sẵn để khi Portal
- * dựng endpoint là app chạy được ngay, không phải sửa lại tầng UI.
+ * Khác biệt so với bản nháp trước (đã sai, ghi lại để không lặp):
+ *   auth/login  → phải là auth/token
+ *   auth/logout → phải là auth/revoke
+ *   auth/me     → phải là me (không có prefix auth)
+ *   auth/token KHÔNG trả companies → phải gọi /me riêng
  */
 
 import { apiRequest } from './client';
-import type { AuthUser, LoginResponse } from './types';
+import type { MeResponse, TokenResponse } from './types';
 
 /**
- * POST /auth/login
- * Body theo API-CONTRACT §2.1. `device_name` để Portal đặt tên token,
- * giúp user thu hồi đúng thiết bị khi xem danh sách token.
+ * POST /api/v1/auth/token
+ *
+ * Server: `AuthController::token()`. Validate email + password + device_name.
+ * Quy tắc nghiệp vụ của Portal: **1 thiết bị = 1 token** — đăng nhập lại cùng
+ * `device_name` sẽ thu hồi token cũ (AuthController dòng 69). Nên `deviceName`
+ * phải ỔN ĐỊNH giữa các lần đăng nhập trên cùng máy.
+ *
+ * Rate limit: `throttle:5,1` — 5 lần/phút mỗi IP.
+ * Sai mật khẩu trả 422 (ValidationException), không phải 401.
  */
-export async function login(input: {
+export async function requestToken(input: {
   email: string;
   password: string;
   deviceName: string;
-}): Promise<LoginResponse> {
-  return apiRequest<LoginResponse>('/auth/login', {
+}): Promise<TokenResponse> {
+  return apiRequest<TokenResponse>('/auth/token', {
     method: 'POST',
     body: {
       email: input.email,
@@ -33,12 +42,19 @@ export async function login(input: {
   });
 }
 
-/** POST /auth/logout — thu hồi token hiện tại (API-CONTRACT §2.2). */
-export async function logout(token: string): Promise<void> {
-  await apiRequest<void>('/auth/logout', { method: 'POST', token });
+/** POST /api/v1/auth/revoke — thu hồi token hiện tại. Nguồn: AuthController::revoke(). */
+export async function revokeToken(token: string): Promise<void> {
+  await apiRequest<void>('/auth/revoke', { method: 'POST', token });
 }
 
-/** GET /auth/me — thông tin user + danh sách công ty (API-CONTRACT §2.3). */
-export async function fetchMe(token: string): Promise<AuthUser> {
-  return apiRequest<AuthUser>('/auth/me', { token });
+/**
+ * GET /api/v1/me — nguồn duy nhất của context (công ty + năm).
+ *
+ * MeController đọc `catalog()->company()`, `catalog()->companies()`,
+ * `catalog()->year()`. Các hàm này trong Portal đọc session; gọi từ API không
+ * có session nên hiện trả giá trị mặc định ('001' / năm hiện tại).
+ * App vẫn phải lấy từ đây thay vì đoán.
+ */
+export async function fetchMe(token: string): Promise<MeResponse> {
+  return apiRequest<MeResponse>('/me', { token });
 }

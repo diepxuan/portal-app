@@ -17,7 +17,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { colors, fontSize, fontWeight, radius, spacing } from '@/tokens';
 
 export default function HomeScreen() {
-  const { user, restoring, companyId, year, signOut } = useAuth();
+  const { user, restoring, companyId, companies, year, signOut } = useAuth();
 
   // Đọc secure store là async — chưa biết trạng thái thì chưa được điều hướng.
   if (restoring) {
@@ -33,7 +33,7 @@ export default function HomeScreen() {
     return <Redirect href="/login" />;
   }
 
-  const company = user.companies.find((item) => item.ma_cty === companyId);
+  const company = companies.find((item) => item.ma_cty === companyId);
 
   return (
     <SafeAreaView style={styles.safe}>
@@ -62,10 +62,10 @@ export default function HomeScreen() {
         </View>
 
         <View style={styles.card}>
-          <Text style={styles.cardTitle}>Chưa có dữ liệu nghiệp vụ</Text>
+          <Text style={styles.cardTitle}>Chưa có màn hình nghiệp vụ</Text>
           <Text style={styles.cardBody}>
-            Portal chưa mở endpoint danh mục và báo cáo. App không hiển thị số liệu
-            giả — khi API có, màn hình này thay bằng dashboard thật.
+            Đăng nhập đã hoạt động. Portal mới mở 3 endpoint xác thực; danh mục và
+            báo cáo chưa có. App không hiển thị số liệu giả.
           </Text>
         </View>
 
