@@ -128,7 +128,10 @@ Wants=network-online.target
 Type=simple
 WorkingDirectory=${PROJECT_DIR}
 Environment=NODE_ENV=development
-Environment=CI=1
+# KHÔNG đặt CI=1: cờ đó làm Expo CLI bỏ qua "development session ping"
+# (DevelopmentSession.js:82 - `if (env.CI || env.EXPO_OFFLINE) return;`), khiến
+# dự án KHÔNG hiện trong mục "Development servers" của Expo Go. systemd không có
+# TTY nên prompt tương tác đã tự tắt, không cần CI=1.
 Environment=EXPO_NO_TELEMETRY=1
 Environment=PATH=${NODE_BIN_DIR}:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 # Token đọc từ file, không nằm trong unit file để tránh lộ khi xem systemctl cat.
