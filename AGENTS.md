@@ -16,7 +16,7 @@ Mỗi session PHẢI đọc theo đúng thứ tự trong SOUL.md §4:
 6. `memory/<hôm-nay>.md` → 7. `memory/<hôm-qua>.md` (nếu có)
 8. **MEMORY.md** (chỉ MAIN SESSION)
 9. **docs/ARCHITECTURE.md**
-10. **docs/API-CONTRACT.md**
+10. **docs/api/** — tài liệu API của Portal (bind mount, đọc tại chỗ, KHÔNG commit)
 
 Xung đột ưu tiên: chỉ dẫn mới nhất của Sếp → SOUL.md → USER.md → IDENTITY.md → AGENTS.md → tài liệu dự án.
 
@@ -134,7 +134,7 @@ Chạy lint + typecheck **trước khi báo xong**.
 
 1. **Đọc task** — xác định màn hình/data cần, mở `docs/PORTAL-REFERENCE.md`
 2. **Tra Portal** — tìm Livewire component + view gốc; đọc SP liên quan trong `simba-docs/`
-3. **Kiểm tra API** — endpoint đã có chưa? Nếu chưa → dừng, báo Sếp (xem `docs/API-CONTRACT.md` §7)
+3. **Kiểm tra API** — tra `docs/api/ENDPOINTS.md` + `docs/api/ROADMAP.md`. Endpoint chưa có → dừng, báo Sếp
 4. **Implement** — dựng screen theo đúng hành vi Portal
 5. **Self-review** — UI, loading, error, empty state, safe area
 6. **Verify** — `npx tsc --noEmit` + `npx expo lint` + chạy thật (`npx expo start`) trên web và/hoặc Expo Go

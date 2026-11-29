@@ -125,13 +125,15 @@ Hệ quả cho app: **ưu tiên 117 component nghiệp vụ thật**, bỏ qua 3
 | `GET/POST/PUT/DELETE /api/v1/products` | **501 not implemented** |
 | `GET/POST/PUT/DELETE /api/v1/categories` | **501 not implemented** |
 | `GET/POST/PUT/DELETE /api/v1/SoPh3` | **HỎNG** — thiếu `use SoPh3`, property `$pMa_CT` không tồn tại |
-| `POST /api/v1/auth/login` | **CHƯA CÓ** |
+| `POST /api/v1/auth/token` | ✅ đã có (commit `91b9ee8d9`) |
+| `POST /api/v1/auth/revoke` | ✅ đã có |
+| `GET /api/v1/me` | ✅ đã có |
 
-Sanctum đã cài (`personal_access_tokens` migration có, `User` có `HasApiTokens`), nhưng **chưa có endpoint cấp token**.
-Xem `docs/API-CONTRACT.md` để biết cần gì.
+3 endpoint xác thực đã dựng. Hiện trạng đầy đủ + danh sách endpoint cần xây:
+xem `docs/api/ENDPOINTS.md` và `docs/api/ROADMAP.md`.
 
-**Quan trọng:** app chưa gọi được API thật cho đến khi Portal có endpoint.
-Không được tự tạo API trong repo `portal-app`.
+**Quan trọng:** `docs/api/` là bind mount từ `/data/portal/docs/api` — đọc tại chỗ,
+KHÔNG commit sang repo app. Không được tự tạo API trong repo `portal-app`.
 
 ---
 

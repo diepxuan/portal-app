@@ -29,7 +29,7 @@ Cập nhật lần cuối: 2026-11-28 — merge PR #3 (tầng auth), bypass Clou
 - Template default đã có sẵn `expo-router` + `react-dom` + `react-native-web` → web chạy ngay, không cần cài thêm.
 - Cấu trúc: `src/app/` (routes), `src/components/`, `src/hooks/`, `src/constants/` (SDK 55+ dùng `src/`).
 - Giữ lịch sử remote `diepxuan/portal-app` (clone → thêm code, không force push).
-- Bộ tài liệu 8 file + `docs/` (ARCHITECTURE, PORTAL-REFERENCE, API-CONTRACT, DESIGN-TOKENS, WORKFLOW, EXPO-OFFICIAL-RULES).
+- Bộ tài liệu 8 file + `docs/` (ARCHITECTURE, PORTAL-REFERENCE, DESIGN-TOKENS, WORKFLOW, EXPO-OFFICIAL-RULES). Tài liệu API nằm ở `docs/api/` — bind mount từ repo Portal, không commit.
 - Đã xoá code demo của template (explore/tabs/themed-*) và ảnh demo; `src/app/` chỉ còn `_layout.tsx` + `index.tsx` khung.
 - `src/api/`, `src/tokens/`, `src/components/`, `src/constants/`, `src/hooks/` đang có `.gitkeep` — tạo file thật khi làm task.
 - `eslint.config.js` do `npx expo lint` sinh (eslint 9 + eslint-config-expo 58).
@@ -74,6 +74,8 @@ và `cf-ray` có mặt. Response 404 có trace `/var/www/html/vendor/laravel/...
 | Context công ty/năm | app lưu local, gửi header `X-Company-Id` + `X-Year`, web session KHÔNG đổi |
 | EAS env | biến đã set cho development/preview/production |
 | Expo account | `caothu159` (User) — KHÔNG dùng token robot `claw` cho Expo Go |
+| Dev server | `./dev.sh start|stop|restart` — systemd unit `portal-app-expo`, log `/var/log/portal-app-expo/expo.log` |
+| Tunnel | Mặc định `--tunnel` = `@expo/ws-tunnel` của Expo, domain `*.on.expo.app`, KHÔNG cần ngrok |
 
 ---
 
@@ -170,23 +172,40 @@ Tool write yêu cầu đọc file trong cùng turn trước khi overwrite.
 
 ### 6.1 Chờ Portal
 
-- API auth (login/logout/me) + Sanctum expiration
-- Middleware `X-Company-Id` / `X-Year`
-- Sửa `SoPh3Controller` đang hỏng
-- API danh mục P0 (ARDMKH, vật tư, kho, tài khoản)
+- **Deploy production**: 3 endpoint auth đã có trong repo (`91b9ee8d9`) nhưng server
+  `portal.diepxuan.io.vn` / `portaldev.diepxuan.io.vn` vẫn trả 404. LAN
+  `portal.diepxuan.corp` đã có (trả 422/401) → code mới chưa deploy lên 2 domain public.
+- **Context công ty/năm**: `MeController` đọc `catalog()->company()`/`year()` mà hai hàm
+  này đọc `session()`. Group `api` không có `StartSession` (đã kiểm chứng Laravel
+  `Middleware.php:494`) → `/me` luôn trả `001` + năm hiện tại, bỏ qua header
+  `X-Company-Id`/`X-Year`. Cần `CatalogContext` đọc từ request header.
+- Sanctum: `expiration => null` (`config/sanctum.php:49`) — token vĩnh viễn, nên đặt 30 ngày.
+- API danh mục P0 (xem `docs/api/ROADMAP.md`).
 
 ### 6.2 Chờ Sếp
 
 - Apple Developer Program ($99/năm) + App Store Connect API Key → mới build iOS thật
-- Tài khoản Expo (miễn phí) để dùng EAS + Expo Go
+- Chốt 2FA cho app (Portal bật `confirm: true` — user bật 2FA sẽ không đăng nhập được)
+- Chốt user chưa bind Simba có được vào app không
+- Chốt quên mật khẩu: thêm endpoint API hay dùng web Portal
 - Chốt danh sách màn hình ưu tiên cho MVP
 
-### 6.3 Trong repo
+### 6.3 Trong repo (đã xong)
 
-- `src/api/client.ts` — HTTP client + interceptors
-- `src/tokens/` — port design token từ Portal
-- Màn hình login + dashboard
-- `eas.json` khi có tài khoản Expo
+- ✅ `src/api/client.ts` — HTTP client + context header tự động
+- ✅ `src/api/auth.ts` — auth/token, auth/revoke, me (khớp API thật)
+- ✅ `src/api/tokenStorage.ts` — Keychain/Keystore + fallback web
+- ✅ `src/hooks/useAuth.tsx` — auth context + khôi phục phiên
+- ✅ `src/tokens/` — design token port từ Portal
+- ✅ Màn hình login + home
+- ✅ `eas.json` 3 profile + liên kết EAS
+- ✅ `dev.sh` — service systemd cho Expo dev server
+
+### 6.4 Còn thiếu trong repo
+
+- Màn hình chọn công ty / năm (context đã có hàm, chưa có UI)
+- `ios.bundleIdentifier` + `android.package` (cần trước khi build store)
+- Các màn hình nghiệp vụ (chờ API danh mục)
 
 ---
 

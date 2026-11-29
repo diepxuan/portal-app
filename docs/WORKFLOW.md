@@ -35,7 +35,8 @@ Ghi ra nháp: danh sách field, label, SP, tham số, quy tắc lọc, format s�
 
 ## 3. Bước 3 — Kiểm tra API
 
-Mở `docs/API-CONTRACT.md`. Nếu endpoint chưa có:
+Tra `docs/api/ENDPOINTS.md` (hiện trạng) và `docs/api/ROADMAP.md` (endpoint cần xây).
+Nếu endpoint chưa có:
 
 1. Ghi vào `MEMORY.md` mục Backlog (endpoint + màn hình + component gốc)
 2. Báo Sếp

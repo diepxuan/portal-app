@@ -10,7 +10,7 @@ một codebase cho **iOS + Android + Web**.
 | Scaffold Expo SDK 58 | ✅ xong |
 | Typecheck / lint | ✅ pass |
 | Tài liệu dự án | ✅ xong |
-| API backend | ⛔ **chưa có** — Portal chưa mở endpoint cho app (xem `docs/API-CONTRACT.md`) |
+| API backend | 🔶 3 endpoint auth đã có (`auth/token`, `auth/revoke`, `me`); danh mục/báo cáo chưa có |
 | Build iOS | ⛔ chờ Apple Developer Program |
 
 ## Yêu cầu hệ thống
@@ -59,7 +59,7 @@ assets/           icon, splash, image
 | `AGENTS.md` | Protocol vận hành cho agent, boot sequence |
 | `docs/PORTAL-REFERENCE.md` | **Bắt buộc** — bản đồ tra cứu nghiệp vụ trong repo Portal |
 | `docs/ARCHITECTURE.md` | Kiến trúc app + API + quan hệ với Portal |
-| `docs/API-CONTRACT.md` | Endpoint cần có, auth, convention |
+| `docs/api/` | Tài liệu API của Portal — bind mount, đọc tại chỗ, KHÔNG commit |
 | `docs/DESIGN-TOKENS.md` | Đồng bộ giao diện với Portal |
 | `docs/WORKFLOW.md` | Git flow, verify, quy trình task |
 | `MEMORY.md` | Quyết định đã chốt, trạng thái, backlog |
