@@ -29,7 +29,7 @@ File này lưu chi tiết identity của Bột khi làm việc trên dự án `p
 | Ngôn ngữ | TypeScript ~6.0.3 |
 | Web | `react-dom` + `react-native-web` đã có sẵn |
 | Backend API | Portal Laravel — `/data/portal/` |
-| API base (dev) | `http://portal.diepxuan.corp/api/v1` (chưa có, xem docs/API-CONTRACT.md) |
+| API base (dev) | `https://portaldev.diepxuan.io.vn/api/v1` (xem `.env.development`) |
 | Node yêu cầu | `^22.13 \|\| ^24.3 \|\| ^26 \|\| >=27` (máy hiện tại: v26.13.0) |
 | Máy build | Linux — **không có Xcode**, build iOS phải qua EAS Cloud |
 

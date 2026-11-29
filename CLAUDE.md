@@ -37,7 +37,8 @@ MEMORY.md
 - `HEARTBEAT.md`: task định kỳ nếu có.
 - `MEMORY.md`: quy tắc cố định, trạng thái API, quyết định kiến trúc, backlog.
 
-Tài liệu dự án: `docs/ARCHITECTURE.md`, `docs/PORTAL-REFERENCE.md`, `docs/API-CONTRACT.md`, `docs/DESIGN-TOKENS.md`, `docs/WORKFLOW.md`.
+Tài liệu dự án: `docs/ARCHITECTURE.md`, `docs/PORTAL-REFERENCE.md`, `docs/DESIGN-TOKENS.md`, `docs/WORKFLOW.md`.
+Tài liệu API: `docs/api/` — bind mount từ `/data/portal/docs/api` (đọc tại chỗ, không commit).
 
 ## 3. Thứ tự ưu tiên khi xung đột
 

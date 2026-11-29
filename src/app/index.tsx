@@ -4,7 +4,7 @@
  * Chưa đăng nhập → chuyển sang /login
  * Đang đăng nhập → hiển thị dashboard khung (chờ API nghiệp vụ)
  *
- * Chưa có dữ liệu thật vì Portal chưa mở API (docs/API-CONTRACT.md §1).
+ * Chưa có dữ liệu nghiệp vụ vì Portal mới mở 3 endpoint auth (xem docs/api/ROADMAP.md).
  * KHÔNG hiển thị số liệu giả.
  */
 

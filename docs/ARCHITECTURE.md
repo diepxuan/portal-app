@@ -39,7 +39,7 @@ Portal. Backend và toàn bộ nghiệp vụ nằm ở repo Portal (Laravel + Li
 |---|---|---|
 | UI web desktop | Portal (Livewire + Blade) | 302 route, giữ nguyên |
 | UI mobile | **portal-app** (repo này) | Dựng mới |
-| API | Portal | Blocked — xem `API-CONTRACT.md` |
+| API | Portal | Auth xong (`auth/token`, `auth/revoke`, `me`); nghiệp vụ chưa có — xem `docs/api/` |
 | Nghiệp vụ (tên bảng, SP, validate) | Portal + simba-docs | App chỉ tra, không tự đặt |
 | Design token | Portal `docs/DESIGN.md` | App port sang `src/tokens/` |
 

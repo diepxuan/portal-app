@@ -70,6 +70,6 @@ Mỗi session phải đọc theo thứ tự:
 7. `memory/<hôm-qua>.md` — daily context (nếu có)
 8. **MEMORY.md** — long-term memory (chỉ MAIN SESSION)
 9. **docs/ARCHITECTURE.md** — kiến trúc app + API
-10. **docs/API-CONTRACT.md** — hợp đồng API hiện có / cần có
+10. **docs/api/** — hiện trạng + thiết kế API của Portal (bind mount từ `/data/portal/docs/api`)
 
 **Không bỏ qua boot sequence. Đọc Portal trước khi code nghiệp vụ.**

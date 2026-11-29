@@ -1,7 +1,7 @@
 /**
  * HTTP client cho Portal API.
  *
- * Bám đúng docs/API-CONTRACT.md:
+ * Bám đúng docs/api/ của Portal:
  * - Auth: Bearer token (Sanctum), KHÔNG dùng session cookie (§1, §5)
  * - Context: header `X-Company-Id` + `X-Year` thay cho session (§3)
  * - Lỗi: HTTP status đúng nghĩa, body { message, errors? } (§4)
