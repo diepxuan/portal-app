@@ -203,9 +203,20 @@ Tool write yêu cầu đọc file trong cùng turn trước khi overwrite.
 
 ### 6.4 Còn thiếu trong repo
 
-- Màn hình chọn công ty / năm (context đã có hàm, chưa có UI)
 - `ios.bundleIdentifier` + `android.package` (cần trước khi build store)
-- Các màn hình nghiệp vụ (chờ API danh mục)
+- Các màn hình nghiệp vụ (chờ API danh mục — Portal hiện có 0 endpoint nghiệp vụ)
+
+### 6.5 Màn hình đã có
+
+| Route | File | Nguồn hành vi |
+|---|---|---|
+| `/login` | `src/app/login.tsx` | `resources/views/auth/login.blade.php` |
+| `/` | `src/app/index.tsx` | dashboard khung + ngữ cảnh |
+| `/company` | `src/app/company.tsx` | `Livewire/System/CompanySelector.php` + view |
+| `/year` | `src/app/year.tsx` | `Livewire/Si/Vch/YearSelector.php` + `InputYearWorked` |
+
+Nhãn tiếng Việt chép nguyên từ view gốc. Quy tắc năm: `InputYearWorked::FIRST_YEAR = 2016`,
+`availableYears()` = 2016 → năm hiện tại + 1.
 
 ---
 

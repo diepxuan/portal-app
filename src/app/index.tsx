@@ -8,8 +8,8 @@
  * KHÔNG hiển thị số liệu giả.
  */
 
-import { Redirect } from 'expo-router';
-import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Redirect, router } from 'expo-router';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { PrimaryButton } from '@/components/PrimaryButton';
@@ -46,16 +46,33 @@ export default function HomeScreen() {
 
         <View style={styles.card}>
           <Text style={styles.cardTitle}>Ngữ cảnh làm việc</Text>
-          <View style={styles.row}>
+
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => router.push('/company')}
+            style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
+          >
             <Text style={styles.rowLabel}>Công ty</Text>
-            <Text style={styles.rowValue}>
-              {company ? `${company.ten_cty} (${company.ma_cty})` : '—'}
-            </Text>
-          </View>
-          <View style={styles.row}>
+            <View style={styles.rowRight}>
+              <Text style={styles.rowValue} numberOfLines={1}>
+                {company ? `${company.ten_cty} (${company.ma_cty})` : '—'}
+              </Text>
+              <Text style={styles.chevron}>›</Text>
+            </View>
+          </Pressable>
+
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => router.push('/year')}
+            style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
+          >
             <Text style={styles.rowLabel}>Năm</Text>
-            <Text style={styles.rowValue}>{year}</Text>
-          </View>
+            <View style={styles.rowRight}>
+              <Text style={styles.rowValue}>{year}</Text>
+              <Text style={styles.chevron}>›</Text>
+            </View>
+          </Pressable>
+
           <Text style={styles.hint}>
             Hai giá trị này được gửi kèm mọi request qua header X-Company-Id và X-Year.
           </Text>
@@ -139,6 +156,19 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     gap: spacing.md,
+  },
+  rowPressed: {
+    backgroundColor: colors.neutral,
+  },
+  rowRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    flexShrink: 1,
+  },
+  chevron: {
+    fontSize: fontSize.lg,
+    color: colors.secondary,
   },
   rowLabel: {
     fontSize: fontSize.sm,
