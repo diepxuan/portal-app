@@ -32,6 +32,22 @@ export const colors = {
   info: '#4F46E5',
   /** red-700 — banner danger theo quy ước components/banner.blade.php */
   errorBanner: '#B91C1C',
+
+  /*
+   * Trạng thái "đang chọn" — lấy từ company-selector.blade.php và
+   * year-selector.blade.php của Portal:
+   *   row đang chọn : bg-blue-50
+   *   badge         : bg-blue-100 + text-blue-800
+   *   ô năm đang chọn: border-blue-500 + bg-blue-50 + text-blue-800
+   */
+  /** blue-50 — nền hàng/mục đang chọn */
+  selectedBg: '#EFF6FF',
+  /** blue-100 — nền badge "Đang chọn" */
+  selectedBadgeBg: '#DBEAFE',
+  /** blue-800 — chữ của badge và ô năm đang chọn */
+  selectedText: '#1E40AF',
+  /** blue-500 — viền ô đang chọn (focus ring của Portal) */
+  selectedBorder: '#3B82F6',
 } as const;
 
 export type ColorToken = keyof typeof colors;
