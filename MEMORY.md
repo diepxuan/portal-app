@@ -170,6 +170,25 @@ Tool write yêu cầu đọc file trong cùng turn trước khi overwrite.
 
 ## 6. Backlog
 
+### 6.0 API đã có (kiểm chứng 2026-11-29)
+
+| Endpoint | Trạng thái |
+|---|---|
+| `POST /api/v1/auth/token` | ✅ |
+| `POST /api/v1/auth/revoke` | ✅ |
+| `GET /api/v1/me` | ✅ |
+| `GET /api/v1/system/menu` | ✅ cây menu (661 menu, 357 active, 261 có portal) |
+| `GET /api/v1/system/menu-stats` | ✅ |
+| `GET /api/v1/in/dict/indmkho` | ✅ endpoint nghiệp vụ đầu tiên |
+
+**Bug Portal đã phát hiện (chưa sửa được — thuộc repo Portal):**
+
+1. `GET /api/v1/system/menu?flat=1` → **500**: `array_filter(): Argument #1 must be
+   of type array, Collection given` tại `MenuController.php:58`. App không dùng `flat`.
+2. `KhoQuery::list()` dùng `SModel::CTY` = hằng số `'001'` (`SModel.php:39`), không đọc
+   `X-Company-Id` → mọi user thấy kho công ty 001.
+3. `MeController` đọc `catalog()->company()`/`year()` → `session()` → luôn `001`.
+
 ### 6.1 Chờ Portal
 
 - **Deploy production**: 3 endpoint auth đã có trong repo (`91b9ee8d9`) nhưng server
@@ -214,6 +233,7 @@ Tool write yêu cầu đọc file trong cùng turn trước khi overwrite.
 | `/` | `src/app/index.tsx` | dashboard khung + ngữ cảnh |
 | `/company` | `src/app/company.tsx` | `Livewire/System/CompanySelector.php` + view |
 | `/year` | `src/app/year.tsx` | `Livewire/Si/Vch/YearSelector.php` + `InputYearWorked` |
+| `/menu` | `src/app/menu.tsx` | `GET /api/v1/system/menu` + `Queries/System/MenuQuery.php` — bấm vào menu hiện modal chi tiết, KHÔNG mở Portal web |
 
 Nhãn tiếng Việt chép nguyên từ view gốc. Quy tắc năm: `InputYearWorked::FIRST_YEAR = 2016`,
 `availableYears()` = 2016 → năm hiện tại + 1.
