@@ -78,6 +78,20 @@ export default function HomeScreen() {
           </Text>
         </View>
 
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => router.push('/menu')}
+          style={({ pressed }) => [styles.card, styles.cardAction, pressed && styles.rowPressed]}
+        >
+          <View style={styles.rowRight}>
+            <View style={styles.menuLabel}>
+              <Text style={styles.cardTitle}>Menu</Text>
+              <Text style={styles.cardBody}>Danh sách màn hình SimbaERP theo phân quyền</Text>
+            </View>
+            <Text style={styles.chevron}>›</Text>
+          </View>
+        </Pressable>
+
         <View style={styles.card}>
           <Text style={styles.cardTitle}>Chưa có màn hình nghiệp vụ</Text>
           <Text style={styles.cardBody}>
@@ -169,6 +183,13 @@ const styles = StyleSheet.create({
   chevron: {
     fontSize: fontSize.lg,
     color: colors.secondary,
+  },
+  cardAction: {
+    paddingVertical: spacing.lg,
+  },
+  menuLabel: {
+    flex: 1,
+    gap: spacing.xs,
   },
   rowLabel: {
     fontSize: fontSize.sm,
