@@ -233,7 +233,7 @@ Tool write yêu cầu đọc file trong cùng turn trước khi overwrite.
 | `/` | `src/app/index.tsx` | dashboard khung + ngữ cảnh |
 | `/company` | `src/app/company.tsx` | `Livewire/System/CompanySelector.php` + view |
 | `/year` | `src/app/year.tsx` | `Livewire/Si/Vch/YearSelector.php` + `InputYearWorked` |
-| `/menu` | `src/app/menu.tsx` | `GET /api/v1/system/menu` + `Queries/System/MenuQuery.php` |
+| `/menu` | `src/app/menu.tsx` | `GET /api/v1/system/menu` + `Queries/System/MenuQuery.php` — bấm vào menu hiện modal chi tiết, KHÔNG mở Portal web |
 
 Nhãn tiếng Việt chép nguyên từ view gốc. Quy tắc năm: `InputYearWorked::FIRST_YEAR = 2016`,
 `availableYears()` = 2016 → năm hiện tại + 1.

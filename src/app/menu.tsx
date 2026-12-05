@@ -8,18 +8,22 @@
  * - Menu `is_active = false` hiển thị mờ + ghi chú (web dùng chấm đỏ,
  *   PROJECT_CONVENTIONS §10). App giữ thông tin thay vì ẩn hẳn, vì user cần
  *   biết menu tồn tại nhưng đang tắt trên SimbaERP.
- * - Menu chỉ mở được khi có `portal` (đã map sang màn hình Portal).
- *   `portal = null` = shell metadata, chưa port → không bấm được.
+ * - `portal = null` = shell metadata, chưa port sang Portal → modal ghi rõ
+ *   "Chưa có màn hình" để user không tưởng là lỗi.
  *
- * Điều hướng: menu mở sang Portal WEB (trong browser), không phải màn hình
- * native — vì app chưa có màn hình nghiệp vụ nào. Khi có API nghiệp vụ, mỗi
- * `portal.type` sẽ map sang route native tương ứng.
+ * Hành vi khi bấm:
+ * - Nhóm có menu con → mở/đóng nhánh.
+ * - Màn hình lá (hoặc bất kỳ node nào khác) → mở modal hiển thị thông tin.
+ *
+ * KHÔNG mở Portal web: app chỉ đọc dữ liệu menu, chưa điều hướng sang đâu.
+ * Khi có API nghiệp vụ, `portal.type` sẽ map sang route native tương ứng và
+ * lúc đó mới thêm nút mở màn hình.
  */
 
-import * as WebBrowser from 'expo-web-browser';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
+  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -48,6 +52,27 @@ function countLeaf(node: MenuNode): number {
   return node.children.reduce((sum, child) => sum + countLeaf(child), 0);
 }
 
+/**
+ * Nhãn tiếng Việt cho `portal.type`.
+ *
+ * Giá trị gốc từ `SimbaMenuRouteMetadata`: dictionary | voucher | report |
+ * custom | utility. Nhãn tiếng Việt theo cách Portal gọi các nhóm màn hình.
+ */
+const PORTAL_TYPE_LABEL: Record<string, string> = {
+  dictionary: 'Danh mục',
+  voucher: 'Chứng từ',
+  report: 'Báo cáo',
+  custom: 'Xử lý',
+  utility: 'Tiện ích',
+};
+
+function portalTypeLabel(type: string | null): string {
+  if (!type) {
+    return '—';
+  }
+  return PORTAL_TYPE_LABEL[type] ?? type;
+}
+
 export default function MenuScreen() {
   const { token } = useAuth();
 
@@ -58,6 +83,8 @@ export default function MenuScreen() {
 
   const [search, setSearch] = useState('');
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  /** Menu đang xem chi tiết — null = đóng modal */
+  const [selected, setSelected] = useState<MenuNode | null>(null);
 
   const load = useCallback(
     async (keyword?: string) => {
@@ -154,16 +181,13 @@ export default function MenuScreen() {
   }
 
   /**
-   * Mở màn hình trên Portal web bằng in-app browser.
+   * Hiển thị thông tin chi tiết của menu trong modal.
    *
-   * Dùng app chưa có màn hình nghiệp vụ nào, nên menu trỏ sang web là hành vi
-   * đúng. Khi có API nghiệp vụ, mỗi `portal.type` sẽ map sang route native.
+   * KHÔNG mở Portal web — app chỉ đọc dữ liệu menu. Khi có API nghiệp vụ,
+   * `portal.type` sẽ map sang route native tương ứng.
    */
-  async function openPortal(node: MenuNode) {
-    if (!node.portal?.url) {
-      return;
-    }
-    await WebBrowser.openBrowserAsync(node.portal.url);
+  function openDetail(node: MenuNode) {
+    setSelected(node);
   }
 
   const summary = useMemo(() => {
@@ -183,12 +207,12 @@ export default function MenuScreen() {
       <View key={node.menuid}>
         <Pressable
           accessibilityRole="button"
-          accessibilityState={{ expanded: isOpen, disabled: isLeaf && !node.portal }}
+          accessibilityState={{ expanded: hasChildren ? isOpen : undefined }}
           onPress={() => {
             if (hasChildren) {
               toggle(node.menuid);
             } else {
-              openPortal(node);
+              openDetail(node);
             }
           }}
           style={({ pressed }) => [
@@ -269,7 +293,98 @@ export default function MenuScreen() {
           {roots.map((node) => renderNode(node, 0))}
         </ScrollView>
       )}
+
+      <Modal
+        visible={selected !== null}
+        animationType="slide"
+        transparent
+        onRequestClose={() => setSelected(null)}
+      >
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalSheet}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle} numberOfLines={2}>
+                {selected?.name ?? ''}
+              </Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Đóng"
+                onPress={() => setSelected(null)}
+                style={styles.modalClose}
+              >
+                <Text style={styles.modalCloseText}>Đóng</Text>
+              </Pressable>
+            </View>
+
+            <ScrollView contentContainerStyle={styles.modalBody}>
+              <DetailRow label="Mã menu" value={selected?.menuid ?? '—'} mono />
+              <DetailRow
+                label="Trạng thái"
+                value={selected?.is_active ? 'Đang bật' : 'Đang tắt'}
+                muted={!selected?.is_active}
+              />
+              <DetailRow
+                label="Loại"
+                value={portalTypeLabel(selected?.portal?.type ?? null)}
+              />
+              <DetailRow label="Nhóm" value={selected?.is_group ? 'Có' : 'Không'} />
+              <DetailRow
+                label="Màn hình Portal"
+                value={selected?.portal ? 'Đã có' : 'Chưa có'}
+                muted={!selected?.portal}
+              />
+
+              {selected?.portal?.route ? (
+                <DetailRow label="Route" value={selected.portal.route} mono />
+              ) : null}
+
+              {selected?.portal?.label ? (
+                <DetailRow label="Nhãn Portal" value={selected.portal.label} />
+              ) : null}
+
+              <DetailRow
+                label="Số menu con"
+                value={String(selected?.children?.length ?? 0)}
+              />
+
+              {!selected?.portal ? (
+                <View style={styles.modalNotice}>
+                  <Text style={styles.modalNoticeText}>
+                    Menu này chưa có màn hình trên Portal — chỉ là metadata từ
+                    SimbaERP, chưa được port sang giao diện web.
+                  </Text>
+                </View>
+              ) : null}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
+  );
+}
+
+/** Một dòng nhãn — giá trị trong modal chi tiết menu. */
+function DetailRow({
+  label,
+  value,
+  mono,
+  muted,
+}: {
+  label: string;
+  value: string;
+  mono?: boolean;
+  muted?: boolean;
+}) {
+  return (
+    <View style={styles.detailRow}>
+      <Text style={styles.detailLabel}>{label}</Text>
+      <Text
+        style={[styles.detailValue, mono && styles.detailMono, muted && styles.detailMuted]}
+        selectable
+      >
+        {value}
+      </Text>
+    </View>
   );
 }
 
@@ -319,4 +434,56 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm,
   },
   retryText: { fontSize: fontSize.sm, color: colors.primary, fontWeight: fontWeight.medium },
+
+  // Modal chi tiết menu
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(17, 24, 39, 0.45)',
+    justifyContent: 'flex-end',
+  },
+  modalSheet: {
+    backgroundColor: colors.surface,
+    borderTopLeftRadius: radius.lg,
+    borderTopRightRadius: radius.lg,
+    maxHeight: '80%',
+    paddingBottom: spacing.xxl,
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: spacing.md,
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.lg,
+    paddingBottom: spacing.md,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+  },
+  modalTitle: {
+    flex: 1,
+    fontSize: fontSize.lg,
+    fontWeight: fontWeight.semibold,
+    color: colors.onSurface,
+  },
+  modalClose: {
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs,
+    borderRadius: radius.md,
+    backgroundColor: colors.neutral,
+  },
+  modalCloseText: { fontSize: fontSize.sm, color: colors.primary, fontWeight: fontWeight.medium },
+  modalBody: { paddingHorizontal: spacing.lg, paddingTop: spacing.md, gap: spacing.md },
+  detailRow: { gap: 2 },
+  detailLabel: { fontSize: fontSize.xs, color: colors.secondary },
+  detailValue: { fontSize: fontSize.sm, color: colors.onSurface },
+  detailMono: { fontFamily: 'monospace' },
+  detailMuted: { color: colors.secondary },
+  modalNotice: {
+    backgroundColor: colors.neutral,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: spacing.md,
+    marginTop: spacing.sm,
+  },
+  modalNoticeText: { fontSize: fontSize.xs, color: colors.secondary, lineHeight: 18 },
 });
