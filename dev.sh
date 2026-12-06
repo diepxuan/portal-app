@@ -8,9 +8,10 @@
 #   ./dev.sh status    xem trạng thái (tiện ích thêm)
 #   ./dev.sh logs      xem log trực tiếp (tiện ích thêm)
 #
-# Service:
-#   Linux → systemd unit `portal-app-expo` (cần sudo)
-#   macOS → launchd agent `com.diepxuan.portalapp.expo` (không cần sudo)
+# Hành vi theo máy:
+#   Linux → service Metro/tunnel (systemd) để mở app qua Expo Go
+#   macOS → watch GitHub, build Release, cài thẳng lên iPhone
+#           (không cần Expo Go, không cần Metro)
 #
 # Vì sao systemd thay vì pm2/nohup:
 #   - Máy đã có systemd (PID 1) → không cần cài thêm gì
@@ -96,10 +97,19 @@ dim()  { printf '%s%s%s\n' "$C_DIM" "$*" "$C_END"; }
 
 # ─── Kiểm tra tiền đề ────────────────────────────────────────────────────────
 
+# HOME thật của user — dưới `sudo`, $HOME là /var/root nên token/plist sẽ sai chỗ.
+real_home() {
+  if [ "$(id -u)" -eq 0 ] && [ -n "${SUDO_USER:-}" ]; then
+    printf '/Users/%s' "$SUDO_USER"
+  else
+    printf '%s' "$HOME"
+  fi
+}
+
 is_macos() { [ "$(uname -s)" = 'Darwin' ]; }
 is_linux() { [ "$(uname -s)" = 'Linux' ]; }
 
-# Trên macOS KHÔNG cần root: service dùng launchd cấp user, không ghi /etc.
+# Trên macOS KHÔNG cần root: không ghi /etc, không quản lý daemon.
 require_root() {
   is_macos && return 0
 
@@ -110,13 +120,11 @@ require_root() {
   fi
 }
 
-# Linux: cần systemd. macOS: dùng launchd, không cần systemctl.
+# Linux: cần systemd. macOS: không cần service manager nào.
 require_systemd() {
+  # macOS KHÔNG cần service manager: `start` chạy watch ở foreground
+  # (Ctrl-C để dừng), `restart` build lại app. Không có daemon thường trú.
   if is_macos; then
-    if ! command -v launchctl >/dev/null 2>&1; then
-      err "Máy không có launchctl — không quản lý service được."
-      exit 1
-    fi
     return 0
   fi
 
@@ -157,8 +165,8 @@ install_deps() {
   fi
 
   # Token Expo: cần cho tunnel gắn với tài khoản (Expo Go phải cùng account).
-  if [ -f "$HOME/.expo/token" ]; then
-    ok "Đã có Expo token tại ~/.expo/token."
+  if [ -f "$(real_home)/.expo/token" ]; then
+    ok "Đã có Expo token tại $(real_home)/.expo/token."
   else
     warn "Chưa có ~/.expo/token — tunnel vẫn chạy nhưng Expo Go trên iPhone"
     warn "có thể báo lỗi account. Tạo token tại https://expo.dev/settings/access-tokens"
@@ -219,89 +227,6 @@ UNIT
 
   systemctl daemon-reload
   ok "Đã ghi unit và reload systemd."
-}
-
-# ─── Launchd (macOS) ────────────────────────────────────────────────────────
-#
-# macOS không có systemd. Dùng launchd cấp user:
-#   ~/Library/LaunchAgents/com.diepxuan.portalapp.expo.plist
-#
-# Đăng ký bằng `launchctl bootstrap gui/$UID <plist>` — chạy dưới phiên user,
-# không cần sudo. `KeepAlive` thay cho Restart=on-failure của systemd.
-
-LAUNCHD_LABEL="com.diepxuan.portalapp.expo"
-LAUNCHD_PLIST="${HOME}/Library/LaunchAgents/${LAUNCHD_LABEL}.plist"
-
-write_launchd_plist() {
-  local mode="${1:-tunnel}"
-  local tunnel_flag='--tunnel'
-
-  if [ "$mode" = "lan" ]; then
-    tunnel_flag='--lan'
-  fi
-
-  mkdir -p "$(dirname "$LAUNCHD_PLIST")" "$LOG_DIR"
-
-  info "Đang ghi plist: $LAUNCHD_PLIST (chế độ: $mode)"
-
-  # Nạp EXPO_TOKEN qua EnvironmentVariables để Expo CLI dùng account đúng.
-  local token_entry=''
-  if [ -f "${HOME}/.expo/token" ]; then
-    local token
-    token="$(cat "${HOME}/.expo/token")"
-    token_entry="        <key>EXPO_TOKEN</key>
-        <string>${token}</string>"
-  fi
-
-  cat > "$LAUNCHD_PLIST" <<PLIST
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-    <key>Label</key>
-    <string>${LAUNCHD_LABEL}</string>
-    <key>ProgramArguments</key>
-    <array>
-        <string>${NODE_BIN_DIR}/npx</string>
-        <string>expo</string>
-        <string>start</string>
-        <string>${tunnel_flag}</string>
-        <string>--port</string>
-        <string>${PORT}</string>
-    </array>
-    <key>WorkingDirectory</key>
-    <string>${PROJECT_DIR}</string>
-    <key>EnvironmentVariables</key>
-    <dict>
-        <key>NODE_ENV</key>
-        <string>development</string>
-        <key>EXPO_NO_TELEMETRY</key>
-        <string>1</string>
-        <key>PATH</key>
-        <string>${NODE_BIN_DIR}:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
-${token_entry}
-    </dict>
-    <key>RunAtLoad</key>
-    <true/>
-    <key>KeepAlive</key>
-    <dict>
-        <key>SuccessfulExit</key>
-        <false/>
-    </dict>
-    <key>StandardOutPath</key>
-    <string>${LOG_DIR}/expo.log</string>
-    <key>StandardErrorPath</key>
-    <string>${LOG_DIR}/expo.log</string>
-</dict>
-</plist>
-PLIST
-
-  chmod 600 "$LAUNCHD_PLIST"
-  ok "Đã ghi plist."
-}
-
-launchd_is_loaded() {
-  launchctl print "gui/$(id -u)/${LAUNCHD_LABEL}" >/dev/null 2>&1
 }
 
 # ─── Đọc tunnel URL của lần chạy HIỆN TẠI ─────────────────────────────────────
@@ -469,8 +394,7 @@ cmd_healthcheck() {
 
   if is_macos; then
     warn "Healthcheck dùng systemd timer — chưa hỗ trợ trên macOS."
-    dim "Trên macOS, launchd đã có KeepAlive tự khởi động lại khi process chết."
-    dim "Tunnel đứt mà process còn sống thì cần restart tay: ./dev.sh restart"
+    dim "macOS không chạy Metro thường trú — ./dev.sh restart để build lại app."
     return 0
   fi
 
@@ -743,51 +667,6 @@ cmd_watch() {
 
 # ─── Hành động ───────────────────────────────────────────────────────────────
 
-# Khởi động Expo trên macOS qua launchd (không cần systemd, không cần root).
-cmd_start_macos() {
-  local mode="${1:-tunnel}"
-
-  write_launchd_plist "$mode"
-
-  # Nếu đã load từ trước, bootout trước để nạp cấu hình mới.
-  if launchd_is_loaded; then
-    launchctl bootout "gui/$(id -u)/${LAUNCHD_LABEL}" >/dev/null 2>&1 || true
-  fi
-
-  info "Đang bật service qua launchd..."
-  if ! launchctl bootstrap "gui/$(id -u)" "$LAUNCHD_PLIST" 2>/dev/null; then
-    err "Không load được plist. Thử: launchctl load -w $LAUNCHD_PLIST"
-    exit 1
-  fi
-  launchctl enable "gui/$(id -u)/${LAUNCHD_LABEL}" >/dev/null 2>&1 || true
-
-  ok "Service đã bật (launchd: ${LAUNCHD_LABEL})."
-
-  info "Chờ Metro lấy tunnel URL (tối đa 90s)..."
-  local url=''
-  for _ in $(seq 1 90); do
-    url="$(latest_tunnel_url)"
-    if [ -n "$url" ]; then
-      break
-    fi
-    sleep 1
-  done
-
-  echo
-  if [ -n "$url" ]; then
-    info "Tunnel URL:"
-    printf '  %s%s%s\n' "$C_OK" "$url" "$C_END"
-    info "Mở trên iPhone: thay https:// bằng exps://"
-    printf '  %sexps://%s%s\n' "$C_OK" "${url#https://}" "$C_END"
-  else
-    warn "Chưa thấy tunnel URL sau 90s."
-    dim "  tail -50 ${LOG_DIR}/expo.log"
-  fi
-  echo
-  dim "Log: ${LOG_DIR}/expo.log"
-  dim "Dừng: ./dev.sh stop"
-}
-
 cmd_start() {
   local mode="${1:-tunnel}"
   require_root "$@"
@@ -796,8 +675,13 @@ cmd_start() {
 
   install_deps
 
+  # macOS: KHÔNG chạy Metro/tunnel. Sếp build thành app cài lên iPhone.
+  # `start` = vào chế độ watch: theo dõi GitHub, pull, build Release, cài máy.
   if is_macos; then
-    cmd_start_macos "$mode"
+    info "macOS: chuyển sang chế độ watch (build Release + cài iPhone)."
+    dim "Dừng bằng Ctrl-C."
+    echo
+    cmd_watch "${WATCH_INTERVAL}"
     return $?
   fi
 
@@ -824,8 +708,8 @@ cmd_start() {
   ok "Service đã bật."
 
   # Bật healthcheck tự phục hồi tunnel (trừ khi bị tắt bằng HEALTHCHECK=0)
-  # macOS không có systemd timer → bỏ qua (đã return sớm ở cmd_start_macos).
-  if [ "${HEALTHCHECK:-1}" != "0" ] && ! is_macos; then
+  # macOS đã return sớm ở trên (chuyển sang watch), nên nhánh này chỉ chạy Linux.
+  if [ "${HEALTHCHECK:-1}" != "0" ]; then
     if write_healthcheck_timer "$HEALTH_INTERVAL"; then
       info "Healthcheck: mỗi ${HEALTH_INTERVAL}s, log ${LOG_DIR}/healthcheck.log"
     else
@@ -852,31 +736,17 @@ cmd_stop() {
   require_root "$@"
   require_systemd
 
+  # macOS: không có service thường trú — `start` chạy watch ở foreground,
+  # Ctrl-C là dừng. KHÔNG kill process theo port: có thể giết process của
+  # project khác hoặc máy khác (đã từng tự kill service Linux khi test).
   if is_macos; then
-    if launchd_is_loaded; then
-      info "Đang tắt service qua launchd..."
-      launchctl bootout "gui/$(id -u)/${LAUNCHD_LABEL}" >/dev/null 2>&1 || true
-      ok "Đã dừng service."
-    else
-      warn "Service chưa chạy."
+    ok "macOS: không có service nền để tắt."
+    dim "Nếu đang chạy ./dev.sh start (watch) thì bấm Ctrl-C ở terminal đó."
+    if [ -f "$(real_home)/Library/LaunchAgents/com.diepxuan.portalapp.expo.plist" ]; then
+      warn "Còn plist cũ từ phiên bản trước:"
+      dim "  rm ~/Library/LaunchAgents/com.diepxuan.portalapp.expo.plist"
+      dim "  launchctl bootout gui/\$(id -u)/com.diepxuan.portalapp.expo"
     fi
-
-    if [ -f "$LAUNCHD_PLIST" ]; then
-      rm -f "$LAUNCHD_PLIST"
-      ok "Đã xoá plist: $LAUNCHD_PLIST"
-    fi
-
-    # Dọn process còn giữ port
-    local mac_pid
-    mac_pid="$(lsof -ti ":${PORT}" 2>/dev/null | head -1 || true)"
-    if [ -n "${mac_pid:-}" ]; then
-      info "Còn process giữ port ${PORT} (pid ${mac_pid}) — đang dừng..."
-      kill "$mac_pid" 2>/dev/null || true
-      sleep 2
-      kill -9 "$mac_pid" 2>/dev/null || true
-    fi
-
-    ok "Đã dọn sạch."
     return 0
   fi
 
@@ -919,17 +789,16 @@ cmd_restart() {
   require_root "$@"
   require_systemd
 
+  # macOS: `start` chạy watch ở foreground, không có service để restart.
+  # "Restart" trên macOS = build lại Release và cài đè lên iPhone.
   if is_macos; then
-    if [ ! -f "$LAUNCHD_PLIST" ]; then
-      err "Service chưa được cài. Chạy trước: ./dev.sh start"
+    info "macOS: build lại Release và cài lên iPhone..."
+    if watch_build_macos; then
+      ok "Đã cài app mới lên iPhone."
+    else
+      err "Build thất bại. Xem: tail -50 ${LOG_DIR}/watch.log"
       exit 1
     fi
-    info "Đang restart qua launchd..."
-    launchctl kickstart -k "gui/$(id -u)/${LAUNCHD_LABEL}" >/dev/null 2>&1 \
-      || { err "kickstart thất bại. Thử ./dev.sh stop && ./dev.sh start"; exit 1; }
-    ok "Đã restart."
-    echo
-    dim "Log: ${LOG_DIR}/expo.log"
     return 0
   fi
 
@@ -948,20 +817,24 @@ cmd_restart() {
 cmd_status() {
   require_systemd
 
+  # macOS: không có service thường trú — báo trạng thái build + app trên máy.
   if is_macos; then
-    if ! launchd_is_loaded; then
-      warn "Service chưa chạy (launchd: ${LAUNCHD_LABEL})."
-      return 0
-    fi
-    info "launchd: ${LAUNCHD_LABEL} — đang chạy"
-    launchctl print "gui/$(id -u)/${LAUNCHD_LABEL}" 2>/dev/null | grep -E "state|pid|program|path" | head -6
+    info "macOS: chế độ build app (không chạy Metro/tunnel)."
     echo
-    local mac_url
-    mac_url="$(current_tunnel_url)"
-    if [ -n "$mac_url" ]; then
-      info "Tunnel URL gần nhất:"
-      printf '  exps://%s\n' "${mac_url#https://}"
+    local iphone
+    iphone="$(detect_iphone_udid)"
+    if [ -n "$iphone" ]; then
+      ok "iPhone đang cắm: $iphone"
+    else
+      warn "Không thấy iPhone nào — cắm cáp rồi chạy lại."
     fi
+    local stale_plist="$(real_home)/Library/LaunchAgents/com.diepxuan.portalapp.expo.plist"
+    if [ -f "$stale_plist" ]; then
+      info "Plist cũ còn sót: $stale_plist (không dùng nữa, xoá được)"
+    fi
+    echo
+    dim "Build lại + cài: ./dev.sh restart"
+    dim "Watch tự động   : ./dev.sh start"
     return 0
   fi
 
@@ -991,9 +864,9 @@ cmd_logs() {
 
 usage() {
   cat <<EOF
-dev.sh — quản lý Expo dev server của portal-app (Linux: systemd · macOS: launchd)
+dev.sh — Linux: service Metro cho Expo Go · macOS: build app cài iPhone
 
-  ./dev.sh start [--lan]   Cài (nếu cần) + bật service. Mặc định tunnel.
+  ./dev.sh start [--lan]   Linux: bật service Metro. macOS: watch + build iPhone.
   ./dev.sh stop            Tắt + xoá service, dọn process còn sót.
   ./dev.sh restart         Chỉ restart service (không cài lại, không xoá).
   ./dev.sh status          Xem trạng thái + tunnel URL.
@@ -1010,7 +883,7 @@ Biến môi trường:
   IOS_DEVICE       iPhone để cài (tên hoặc UDID); trống = tự phát hiện
 
 Linux:   systemd unit ${SERVICE_NAME}.service (cần root)
-macOS:   launchd ${LAUNCHD_LABEL} (không cần root)
+macOS:   không có service — "start" = watch (build Release + cài iPhone)
 Log:     ${LOG_DIR}/expo.log
 Health:  ${LOG_DIR}/healthcheck.log
 Watch:   ${LOG_DIR}/watch.log

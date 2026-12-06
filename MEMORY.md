@@ -74,8 +74,8 @@ và `cf-ray` có mặt. Response 404 có trace `/var/www/html/vendor/laravel/...
 | Context công ty/năm | app lưu local, gửi header `X-Company-Id` + `X-Year`, web session KHÔNG đổi |
 | EAS env | biến đã set cho development/preview/production |
 | Expo account | `caothu159` (User) — KHÔNG dùng token robot `claw` cho Expo Go |
-| Dev server (Linux) | `./dev.sh start|stop|restart` — systemd unit `portal-app-expo` (cần sudo), log `/var/log/portal-app-expo/expo.log` |
-| Dev server (macOS) | cùng lệnh — launchd `com.diepxuan.portalapp.expo` (KHÔNG cần sudo), log `~/Library/LaunchAgents` + `<project>/.dev-logs` nếu /var/log không ghi được |
+| Dev server (Linux) | `./dev.sh start` — systemd unit `portal-app-expo` (cần sudo), Metro + tunnel cho **Expo Go**, log `/var/log/portal-app-expo/expo.log` |
+| Build app (macOS) | `./dev.sh start` — **watch GitHub → pull → build Release → cài iPhone**. KHÔNG chạy Metro/tunnel, KHÔNG dùng Expo Go |
 | Healthcheck | systemd timer `portal-app-expo-healthcheck` mỗi 60s, log `/var/log/portal-app-expo/healthcheck.log` |
 | Watch GitHub | `./dev.sh watch` — macOS: pull + build Release + cài iPhone; Linux: pull + restart Metro |
 | Tunnel | Mặc định `--tunnel` = `@expo/ws-tunnel` của Expo, domain `*.on.expo.app`, KHÔNG cần ngrok |
@@ -168,7 +168,29 @@ dùng `git status` (file local có thể dirty mà không phải code mới).
 2. `git pull` trần fail nếu branch không có upstream → phải `fetch` + `merge --ff-only origin/<branch>`
 3. `${local_head:0:8}` là biến shell, không phải gọi hàm → `unbound variable` với `set -u`
 
-### 5.0a3. macOS không có systemd — dùng launchd (2026-12-07)
+### 5.0a3. macOS = build app, KHÔNG phải Expo Go server (2026-12-07)
+
+**Em đã hiểu sai yêu cầu và làm lại.** Ban đầu em dựng launchd để chạy
+`expo start --tunnel` trên macOS — tức biến Mac thành Metro server cho Expo Go.
+Sai hoàn toàn: Sếp cần một **app thật cài trên iPhone**, không phải mở qua Expo Go.
+
+| Máy | `./dev.sh start` |
+|---|---|
+| Linux | systemd service Metro + tunnel → mở qua **Expo Go** |
+| macOS | watch GitHub → pull → `expo run:ios --configuration Release` → **cài iPhone** |
+
+Hệ quả: macOS không cần service manager nào (không systemd, không launchd).
+`start` chạy watch ở foreground, Ctrl-C để dừng. `restart` = build lại app.
+
+**Bài học:** macOS không có systemd — đúng. Nhưng cách sửa KHÔNG phải "dựng
+launchd thay systemd". Phải hỏi lại: trên máy này người dùng muốn **chạy app
+như thế nào**. Hai máy có mục đích khác nhau, không phải cùng một service.
+
+### 5.0a4. macOS `stop` KHÔNG được kill process theo port (2026-12-07)
+
+Lúc test, nhánh macOS của `stop` kill process giữ port 8081 — và giết luôn
+service Linux thật đang chạy trong cùng máy. Đã bỏ hẳn hành vi này: macOS chỉ
+báo "không có service nền", dừng watch bằng Ctrl-C.
 
 `./dev.sh start` trên Mac báo `Máy không có systemctl — script này cần systemd`.
 Ba thứ phải sửa, không chỉ thay systemctl:
