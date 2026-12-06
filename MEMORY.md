@@ -218,6 +218,26 @@ Phát hiện khi đối chiếu: app lọc `active=1` nên **thiếu 304 menu** 
 **Quy tắc ghi vào docs:** mọi giá trị ghi theo số thật trong code RN (14 = 14px),
 kèm cột Tailwind tương đương. Không quy đổi rem, không ước lượng.
 
+### 5.0a6. Logo Diepxuan — nguồn và bẫy (2026-12-07)
+
+Logo thật nằm ở `diepxuan/laravel-catalog/resources/views/components/images/`:
+
+| File | viewBox | Dùng |
+|---|---|---|
+| `logo.blade.php` | 1920×1989 (gần vuông) | icon app, favicon, splash |
+| `brand.blade.php` | 1867×268 (chữ Diepxuan) | wordmark |
+
+Màu brand **`#A83C12`** — không phải `blue-600` của Portal UI.
+
+**Bẫy đã gặp:** em tạo `splash-icon.png` có nền trắng **đục** → splash thành
+hình vuông trắng trên nền trắng, logo vô hình. Splash phải **trong suốt**;
+icon app mới cần nền đục.
+
+`public/favicon.ico` của Portal là **file rỗng 0 byte** — cần agent web sinh lại.
+
+`ios.icon` (icon composer) ưu tiên hơn `icon.png` trên iOS 26+ — phải thay cả
+hai, không chỉ thay `icon.png`.
+
 ### 5.0b. `.bashrc` vô dụng với shell non-interactive
 
 Môi trường này chạy `bash -c` (`$-` = `hBc`, không có `i`), nên `~/.bashrc` KHÔNG được

@@ -425,6 +425,66 @@ Khi agent web cần dựng lại một khối của app:
 
 ---
 
+## 8b. Logo & nhận diện thương hiệu
+
+Nguồn sự thật: **Portal** — hai SVG trong
+`diepxuan/laravel-catalog/resources/views/components/images/`:
+
+| File | viewBox | Dùng cho |
+|---|---|---|
+| `logo.blade.php` | `1920×1989` (gần vuông) | **Icon app**, favicon, splash |
+| `brand.blade.php` | `1867×268` (dài, chữ "Diepxuan") | Wordmark trên header web |
+
+**Màu brand: `#A83C12`** (nâu đỏ). Đây là màu duy nhất trong hai SVG — không
+phải `blue-600` của Portal UI. Không tự đổi màu logo.
+
+### Ánh xạ sang app
+
+| Asset app | Kích thước | Nền | Nguồn |
+|---|---|---|---|
+| `assets/images/icon.png` | 1024×1024 | **trắng đục** | logo, rộng 700/1024 |
+| `assets/images/splash-icon.png` | 1024×1024 | **trong suốt** | logo, rộng 640/1024 |
+| `assets/images/favicon.png` | 48×48 | trắng đục | logo, rộng 40/48 |
+| `assets/images/android-icon-foreground.png` | 1024×1024 | trong suốt | logo, rộng 620/1024 |
+| `assets/images/android-icon-monochrome.png` | 1024×1024 | trong suốt, logo **trắng** | logo `#FFFFFF` |
+| `assets/images/android-icon-background.png` | 512×512 | trắng đục | — |
+| `assets/expo.icon/Assets/diepxuan-logo.svg` | SVG | — | logo gốc (iOS 26 icon composer) |
+
+### Quy tắc bắt buộc khi dựng lại asset
+
+1. **Icon app phải có nền đục.** iOS/Android không nhận icon trong suốt.
+2. **Splash phải trong suốt.** Nếu để nền trắng đục, splash thành hình vuông
+   trắng trên nền trắng → logo vô hình. Đây là lỗi đã gặp và đã sửa.
+3. **Logo chiếm ~68% khung hình** trên icon (700/1024) — vùng an toàn của iOS.
+4. **Monochrome Android dùng logo trắng** `#FFFFFF`, không dùng `#A83C12`.
+5. **Nền splash và adaptive icon: `#FFFFFF`**, không phải `#208AEF` (màu Expo
+   mặc định) — đã đổi cho khớp nhận diện Diepxuan.
+
+### Web cần làm gì
+
+Hiện `public/favicon.ico` của Portal là **file rỗng 0 byte**. Agent web nên:
+
+```bash
+# 1. Dùng logo Diepxuan làm favicon
+#    Nguồn: diepxuan/laravel-catalog/resources/views/components/images/logo.blade.php
+# 2. Sinh favicon.ico + favicon-32.png + apple-touch-icon.png (180×180)
+# 3. Khai báo trong <head>:
+```
+
+```html
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" href="/favicon-32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+```
+
+**Lưu ý:** favicon và apple-touch-icon phải **nền đục** (trắng), không trong suốt
+— cùng lý do với icon app.
+
+Tham chiếu cách app đã làm: xem PR thêm logo, hoặc đọc `assets/images/` trong
+repo `portal-app`.
+
+---
+
 ## 9. Những gì KHÔNG được làm
 
 1. **Không dùng `bg-gray-100` cho nền trang** — app dùng `gray-50`.
