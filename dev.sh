@@ -350,6 +350,199 @@ cmd_healthcheck() {
   dim "Tắt: ./dev.sh stop (xoá luôn timer)"
 }
 
+# ─── Theo dõi GitHub: macOS build app, Linux chạy Metro ─────────────────────
+#
+# Mục đích: agent làm việc trên máy Linux, đẩy code lên GitHub. Mỗi máy chạy
+# `./dev.sh watch` và tự cập nhật khi có commit mới:
+#
+#   macOS  → pull + build Release + cài lên iPhone (app chạy độc lập, không cần Metro)
+#   Linux  → pull + restart service Metro/tunnel (Sếp mở app qua Expo Go)
+#
+# Phát hiện thay đổi bằng cách so commit trên remote (`git ls-remote`), KHÔNG
+# dựa vào việc sửa file local. Nhờ vậy máy nào cũng chỉ phản ứng với code đã
+# đẩy lên GitHub — đúng ý "watch code mới nhất trên github".
+#
+# Vì sao macOS build Release: bản Debug cần Metro và embed `localhost:8081` —
+# trên iPhone `localhost` là chính iPhone nên báo "No script URL provided".
+
+WATCH_INTERVAL="${WATCH_INTERVAL:-60}"
+WATCH_BRANCH="${WATCH_BRANCH:-main}"
+
+# Commit hiện tại của remote — dùng làm mốc phát hiện thay đổi.
+remote_head() {
+  cd "$PROJECT_DIR" 2>/dev/null || return 1
+  git ls-remote origin "refs/heads/${WATCH_BRANCH}" 2>/dev/null | cut -f1
+}
+
+# Commit đang có ở local.
+local_head() {
+  cd "$PROJECT_DIR" 2>/dev/null || return 1
+  git rev-parse HEAD 2>/dev/null
+}
+
+# macOS: pull code mới nhất, build Release, cài lên iPhone.
+watch_build_macos() {
+  local stamp
+  stamp="$(date '+%Y-%m-%d %H:%M:%S')"
+
+  printf '%s [watch] macOS: bắt đầu build Release\n' "$stamp" >>"${LOG_DIR}/watch.log"
+
+  # --no-bundler: Release đã embed JS, không cần Metro.
+  if ( cd "$PROJECT_DIR" \
+       && npx expo run:ios --device --configuration Release --no-bundler \
+       >>"${LOG_DIR}/watch.log" 2>&1 ); then
+    printf '%s [watch] macOS: build + cài THÀNH CÔNG\n' \
+      "$(date '+%Y-%m-%d %H:%M:%S')" >>"${LOG_DIR}/watch.log"
+    return 0
+  fi
+
+  printf '%s [watch] macOS: build THẤT BẠI — xem log\n' \
+    "$(date '+%Y-%m-%d %H:%M:%S')" >>"${LOG_DIR}/watch.log"
+  return 1
+}
+
+# Linux: khởi động lại service Metro (systemd) để phục vụ Expo Go.
+watch_restart_linux() {
+  local stamp
+  stamp="$(date '+%Y-%m-%d %H:%M:%S')"
+
+  printf '%s [watch] Linux: restart service Metro\n' "$stamp" >>"${LOG_DIR}/watch.log"
+
+  if [ ! -f "$UNIT_FILE" ]; then
+    printf '%s [watch] Linux: service chưa cài — chạy ./dev.sh start trước\n' "$stamp" \
+      >>"${LOG_DIR}/watch.log"
+    return 1
+  fi
+
+  if systemctl restart "${SERVICE_NAME}.service" >/dev/null 2>&1; then
+    printf '%s [watch] Linux: restart xong, chờ tunnel mới\n' \
+      "$(date '+%Y-%m-%d %H:%M:%S')" >>"${LOG_DIR}/watch.log"
+    return 0
+  fi
+
+  printf '%s [watch] Linux: restart THẤT BẠI\n' \
+    "$(date '+%Y-%m-%d %H:%M:%S')" >>"${LOG_DIR}/watch.log"
+  return 1
+}
+
+# Xử lý một lần có commit mới: pull rồi làm việc theo OS.
+watch_apply_update() {
+  info "Đang pull code mới từ GitHub..."
+
+  # Pull ĐÚNG branch theo dõi, không phụ thuộc upstream của branch hiện tại:
+  # trên máy Mac/Linux có thể đang đứng ở branch khác hoặc branch chưa có
+  # upstream → `git pull` trần sẽ báo lỗi thay vì kéo code mới.
+  local pull_output
+  if ! pull_output="$(
+        cd "$PROJECT_DIR" \
+          && git fetch origin "$WATCH_BRANCH" 2>&1 \
+          && git merge --ff-only "origin/${WATCH_BRANCH}" 2>&1
+      )"; then
+    warn "Pull thất bại:"
+    printf '%s\n' "$pull_output" | tail -3 | while IFS= read -r line; do dim "  $line"; done
+    warn "Bỏ qua lần này — không build với code cũ."
+    return 1
+  fi
+  printf '%s\n' "$pull_output" | tail -3 | while IFS= read -r line; do dim "  $line"; done
+  ok "Pull xong."
+
+  case "$(uname -s)" in
+    Darwin)
+      info "macOS — build Release và cài lên iPhone (mất vài phút)..."
+      if watch_build_macos; then
+        ok "Đã cài app mới lên iPhone."
+        dim "Log: ${LOG_DIR}/watch.log"
+      else
+        err "Build thất bại. Xem: tail -50 ${LOG_DIR}/watch.log"
+      fi
+      ;;
+    Linux)
+      info "Linux — restart Metro để Expo Go nhận code mới..."
+      if watch_restart_linux; then
+        ok "Đã restart. Chờ tunnel mới rồi mở lại app trong Expo Go."
+        dim "Tunnel URL mới: ./dev.sh status"
+      else
+        err "Restart thất bại. Xem: systemctl status ${SERVICE_NAME}"
+      fi
+      ;;
+    *)
+      warn "Hệ điều hành không xác định ($(uname -s)) — chỉ pull code, không build/restart."
+      ;;
+  esac
+}
+
+cmd_watch() {
+  local interval="${1:-$WATCH_INTERVAL}"
+  local last_remote current_remote
+
+  require_project
+
+  if ! command -v git >/dev/null 2>&1; then
+    err "Cần git để theo dõi GitHub."
+    exit 1
+  fi
+
+  mkdir -p "$LOG_DIR"
+
+  local os_name
+  case "$(uname -s)" in
+    Darwin) os_name='macOS → build Release, cài lên iPhone' ;;
+    Linux)  os_name='Linux → restart Metro, phục vụ Expo Go' ;;
+    *)      os_name="$(uname -s) → chỉ pull code" ;;
+  esac
+
+  info "Theo dõi GitHub: origin/${WATCH_BRANCH}"
+  info "Hành vi máy này : ${os_name}"
+  info "Chu kỳ kiểm tra : ${interval}s"
+  info "Log             : ${LOG_DIR}/watch.log"
+  echo
+
+  last_remote="$(remote_head)"
+
+  if [ -z "$last_remote" ]; then
+    err "Không đọc được commit trên GitHub (origin/${WATCH_BRANCH})."
+    err "Kiểm tra mạng và quyền truy cập repo."
+    exit 1
+  fi
+
+  local cur_local
+  cur_local="$(local_head)"
+  if [ "$last_remote" != "$cur_local" ]; then
+    warn "Máy này đang ở commit cũ (${cur_local:0:8}), GitHub có ${last_remote:0:8}."
+    info "Áp dụng ngay lần đầu..."
+    watch_apply_update
+    last_remote="$(remote_head)"
+  else
+    dim "Đã ở commit mới nhất: ${cur_local:0:8}"
+  fi
+
+  info "Đang chờ commit mới trên GitHub (Ctrl-C để dừng)..."
+  echo
+
+  trap 'echo; info "Đã dừng watch."; exit 0' INT TERM
+
+  while true; do
+    sleep "$interval"
+
+    current_remote="$(remote_head)"
+    if [ -z "$current_remote" ] || [ "$current_remote" = "$last_remote" ]; then
+      continue
+    fi
+
+    last_remote="$current_remote"
+
+    echo
+    ok "GitHub có commit mới: ${current_remote:0:8} — $(date '+%H:%M:%S')"
+    printf '%s [watch] commit mới trên GitHub: %s\n' \
+      "$(date '+%Y-%m-%d %H:%M:%S')" "$current_remote" >>"${LOG_DIR}/watch.log"
+
+    watch_apply_update
+
+    echo
+    info "Tiếp tục chờ commit mới (Ctrl-C để dừng)..."
+  done
+}
+
 # ─── Hành động ───────────────────────────────────────────────────────────────
 
 cmd_start() {
@@ -497,15 +690,19 @@ dev.sh — quản lý Expo dev server của portal-app (systemd)
   ./dev.sh status          Xem trạng thái + tunnel URL.
   ./dev.sh logs            Theo dõi log trực tiếp.
   ./dev.sh healthcheck [giây]  Bật kiểm tra tunnel định kỳ (mặc định 60s).
+  ./dev.sh watch [giây]    Theo dõi GitHub: macOS build Release, Linux restart Metro.
 
 Biến môi trường:
   EXPO_PORT        cổng Metro (mặc định 8081)
   HEALTH_INTERVAL  chu kỳ healthcheck, giây (mặc định 60)
   HEALTHCHECK=0    không bật healthcheck khi start
+  WATCH_INTERVAL   chu kỳ kiểm tra GitHub, giây (mặc định 60)
+  WATCH_BRANCH     nhánh theo dõi (mặc định main)
 
 Service: ${SERVICE_NAME}.service
 Log:     ${LOG_DIR}/expo.log
 Health:  ${LOG_DIR}/healthcheck.log
+Watch:   ${LOG_DIR}/watch.log
 EOF
 }
 
@@ -529,6 +726,10 @@ case "${1:-}" in
   healthcheck)
     shift
     cmd_healthcheck "$@"
+    ;;
+  watch)
+    shift
+    cmd_watch "$@"
     ;;
   *)       usage; exit 1 ;;
 esac
