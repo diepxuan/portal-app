@@ -11,9 +11,12 @@
  * - `portal = null` = shell metadata, chưa port sang Portal → modal ghi rõ
  *   "Chưa có màn hình" để user không tưởng là lỗi.
  *
- * Hành vi khi bấm:
- * - Nhóm có menu con → mở/đóng nhánh.
- * - Màn hình lá (hoặc bất kỳ node nào khác) → mở modal hiển thị thông tin.
+ * Hành vi khi bấm (tách 2 vùng để không mất chức năng nào):
+ * - Bấm vào TÊN → modal chi tiết. Luôn hoạt động, kể cả node nhóm.
+ * - Bấm vào CHEVRON (chỉ node có menu con) → mở/đóng nhánh.
+ *
+ * Trước đây bấm cả hàng: node nhóm chỉ toggle nên KHÔNG xem được chi tiết
+ * của nhóm — trong 361 node active có những nhóm cũng là màn hình Portal.
  *
  * KHÔNG mở Portal web: app chỉ đọc dữ liệu menu, chưa điều hướng sang đâu.
  * Khi có API nghiệp vụ, `portal.type` sẽ map sang route native tương ứng và
@@ -205,37 +208,43 @@ export default function MenuScreen() {
 
     return (
       <View key={node.menuid}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityState={{ expanded: hasChildren ? isOpen : undefined }}
-          onPress={() => {
-            if (hasChildren) {
-              toggle(node.menuid);
-            } else {
-              openDetail(node);
-            }
-          }}
-          style={({ pressed }) => [
+        <View
+          style={[
             styles.row,
             { paddingLeft: spacing.md + depth * spacing.lg },
             !node.is_active && styles.rowInactive,
-            pressed && styles.rowPressed,
           ]}
         >
           <View style={styles.rowMain}>
-            <Text
-              style={[styles.rowText, depth === 0 && styles.rowTextRoot]}
-              numberOfLines={2}
+            {/* Bấm vào tên → xem chi tiết. Luôn hoạt động, cả node nhóm. */}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Xem chi tiết ${node.name}`}
+              onPress={() => openDetail(node)}
+              style={({ pressed }) => [styles.namePressable, pressed && styles.namePressed]}
             >
-              {node.name}
-            </Text>
+              <Text style={[styles.rowText, depth === 0 && styles.rowTextRoot]} numberOfLines={2}>
+                {node.name}
+              </Text>
+            </Pressable>
 
             <View style={styles.rowMeta}>
               {leafCount > 0 ? <Text style={styles.count}>{leafCount}</Text> : null}
+
+              {/* Bấm vào chevron → mở/đóng nhánh. Chỉ hiện khi có menu con. */}
               {hasChildren ? (
-                <Text style={styles.chevron}>{isOpen ? '⌄' : '›'}</Text>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={isOpen ? `Đóng ${node.name}` : `Mở ${node.name}`}
+                  accessibilityState={{ expanded: isOpen }}
+                  onPress={() => toggle(node.menuid)}
+                  hitSlop={8}
+                  style={({ pressed }) => [styles.chevronPressable, pressed && styles.namePressed]}
+                >
+                  <Text style={styles.chevron}>{isOpen ? '⌄' : '›'}</Text>
+                </Pressable>
               ) : node.portal ? (
-                <Text style={styles.chevron}>›</Text>
+                <Text style={styles.chevronDim}>›</Text>
               ) : null}
             </View>
           </View>
@@ -244,7 +253,7 @@ export default function MenuScreen() {
           {isLeaf && !node.portal ? (
             <Text style={styles.shellNote}>Chưa có màn hình</Text>
           ) : null}
-        </Pressable>
+        </View>
 
         {hasChildren && isOpen
           ? node.children?.map((child) => renderNode(child, depth + 1))
@@ -416,11 +425,15 @@ const styles = StyleSheet.create({
   rowInactive: { opacity: 0.55 },
   rowPressed: { backgroundColor: colors.selectedBg },
   rowMain: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  namePressable: { flex: 1, paddingVertical: 2 },
+  namePressed: { opacity: 0.5 },
+  chevronPressable: { paddingHorizontal: spacing.xs },
   rowText: { flex: 1, fontSize: fontSize.sm, color: colors.onSurface },
   rowTextRoot: { fontWeight: fontWeight.semibold },
   rowMeta: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   count: { fontSize: fontSize.xs, color: colors.secondary },
   chevron: { fontSize: fontSize.lg, color: colors.secondary },
+  chevronDim: { fontSize: fontSize.lg, color: colors.border },
   inactiveNote: { fontSize: fontSize.xs, color: colors.warning },
   shellNote: { fontSize: fontSize.xs, color: colors.secondary },
   centered: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.md, padding: spacing.xl },
