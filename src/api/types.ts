@@ -69,3 +69,67 @@ export interface ContextHeaders {
   companyId: string;
   year: number;
 }
+
+/**
+ * Menu SimbaERP — nguồn: `Queries\System\MenuQuery` của Portal.
+ *
+ * Shape lấy từ `MenuQuery::nodeToArray()` (dùng cho API), KHÔNG phải
+ * `buildFlat()` (dùng cho web). Khác biệt: API dùng snake_case và gói link
+ * web trong object `portal`.
+ *
+ * Kiểm chứng: `GET /api/v1/system/menu?active=1` trả 9 node gốc, 661 menu
+ * tổng, 261 node có `portal` (xem `menu-stats`).
+ */
+
+/** Link mở màn hình tương ứng trên Portal web — null nếu menu chưa port. */
+export interface MenuPortal {
+  /** Route name, vd `gl.vch.glvchgl1` */
+  route: string | null;
+  /** URL đầy đủ trên Portal web */
+  url: string | null;
+  /** Loại màn hình: voucher | report | master_data | custom | ... */
+  type: string | null;
+  /** Nhãn do Portal gán */
+  label: string | null;
+}
+
+/** Một node menu (có thể có `children`). */
+export interface MenuNode {
+  /** Mã menu SimbaERP, vd `02.10.02` */
+  menuid: string;
+  /** Tên hiển thị — tiếng Việt, do Portal trả */
+  name: string;
+  dll_name: string | null;
+  type: string;
+  parent_id: string;
+  /** 0 = nhóm chính, 1 = nhóm con, 2 = màn hình */
+  depth: number;
+  /**
+   * Menu đang bật trên SimbaERP. Portal hiển thị menu tắt bằng chấm đỏ
+   * (PROJECT_CONVENTIONS §10) — app quyết định ẩn hay làm mờ dựa vào đây.
+   */
+  is_active: boolean;
+  has_children: boolean;
+  is_group: boolean;
+  /** null = menu chưa có màn hình tương ứng (shell metadata) */
+  portal: MenuPortal | null;
+  children?: MenuNode[];
+}
+
+/** Response của `GET /api/v1/system/menu`. */
+export interface MenuResponse {
+  data: MenuNode[];
+  meta: MenuStats;
+}
+
+/** Thống kê menu — `GET /api/v1/system/menu-stats`. */
+export interface MenuStats {
+  /** Tổng số menu trong sysMenu */
+  total: number;
+  /** Số menu đang bật */
+  active: number;
+  /** Số menu đang tắt */
+  disabled: number;
+  /** Số menu đã map được route sang Portal */
+  mapped: number;
+}
