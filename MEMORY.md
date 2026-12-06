@@ -77,6 +77,7 @@ và `cf-ray` có mặt. Response 404 có trace `/var/www/html/vendor/laravel/...
 | Dev server | `./dev.sh start|stop|restart` — systemd unit `portal-app-expo`, log `/var/log/portal-app-expo/expo.log` |
 | Healthcheck | systemd timer `portal-app-expo-healthcheck` mỗi 60s, log `/var/log/portal-app-expo/healthcheck.log` |
 | Tunnel | Mặc định `--tunnel` = `@expo/ws-tunnel` của Expo, domain `*.on.expo.app`, KHÔNG cần ngrok |
+| Mạng | **CHỈ dùng tunnel.** Sếp KHÔNG có LAN — không đề xuất `--lan` nữa (Sếp đã yêu cầu rõ 2026-12-06) |
 
 ---
 
