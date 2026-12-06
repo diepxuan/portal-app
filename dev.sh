@@ -8,7 +8,9 @@
 #   ./dev.sh status    xem trạng thái (tiện ích thêm)
 #   ./dev.sh logs      xem log trực tiếp (tiện ích thêm)
 #
-# Service chạy bằng systemd, tên: portal-app-expo
+# Service:
+#   Linux → systemd unit `portal-app-expo` (cần sudo)
+#   macOS → launchd agent `com.diepxuan.portalapp.expo` (không cần sudo)
 #
 # Vì sao systemd thay vì pm2/nohup:
 #   - Máy đã có systemd (PID 1) → không cần cài thêm gì
@@ -25,16 +27,58 @@ set -euo pipefail
 # ─── Cấu hình ────────────────────────────────────────────────────────────────
 
 SERVICE_NAME="portal-app-expo"
-PROJECT_DIR="/data/portal-app"
+
+# Thư mục project: lấy theo vị trí của chính script, KHÔNG hardcode.
+# Trên Mac project thường ở ~/portalapp; trên Linux ở /data/portal-app.
+# Nhờ vậy cùng một script chạy đúng ở cả hai máy.
+PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+# Unit file systemd chỉ có trên Linux.
 UNIT_FILE="/etc/systemd/system/${SERVICE_NAME}.service"
+
 PORT="${EXPO_PORT:-8081}"
-LOG_DIR="/var/log/${SERVICE_NAME}"
+
+# Log: /var/log cần root trên macOS → dùng thư mục trong project khi không phải root.
+if [ -w /var/log ] 2>/dev/null; then
+  LOG_DIR="/var/log/${SERVICE_NAME}"
+else
+  LOG_DIR="${PROJECT_DIR}/.dev-logs"
+fi
 
 # Chu kỳ healthcheck tunnel (giây). Đổi bằng: HEALTH_INTERVAL=120 ./dev.sh healthcheck
 HEALTH_INTERVAL="${HEALTH_INTERVAL:-60}"
 
 # node cài qua nvm — systemd không đọc ~/.bashrc nên phải trỏ tuyệt đối.
-NODE_BIN_DIR="$(dirname "$(command -v node)")"
+# node qua nvm — `sudo` làm mất PATH của user nên phải dò nhiều nơi.
+find_node_bin_dir() {
+  local candidate user_home
+
+  if candidate="$(command -v node 2>/dev/null)"; then
+    dirname "$candidate"
+    return 0
+  fi
+
+  # `sudo` bỏ PATH của user → dò home của SUDO_USER trước, rồi HOME.
+  user_home="${HOME}"
+  if [ -n "${SUDO_USER:-}" ] && [ -d "/Users/${SUDO_USER}" ]; then
+    user_home="/Users/${SUDO_USER}"
+  fi
+
+  for candidate in \
+    "${user_home}"/.nvm/versions/node/*/bin/node \
+    /opt/homebrew/bin/node \
+    /usr/local/bin/node \
+    /usr/bin/node; do
+    if [ -x "$candidate" ]; then
+      dirname "$candidate"
+      return 0
+    fi
+  done
+
+  return 1
+}
+
+NODE_BIN_DIR="$(find_node_bin_dir || echo '/usr/local/bin')"
 
 # ─── Màu log ─────────────────────────────────────────────────────────────────
 
@@ -52,7 +96,13 @@ dim()  { printf '%s%s%s\n' "$C_DIM" "$*" "$C_END"; }
 
 # ─── Kiểm tra tiền đề ────────────────────────────────────────────────────────
 
+is_macos() { [ "$(uname -s)" = 'Darwin' ]; }
+is_linux() { [ "$(uname -s)" = 'Linux' ]; }
+
+# Trên macOS KHÔNG cần root: service dùng launchd cấp user, không ghi /etc.
 require_root() {
+  is_macos && return 0
+
   if [ "$(id -u)" -ne 0 ]; then
     err "Cần chạy bằng root (systemd unit nằm trong /etc/systemd/system)."
     err "Thử: sudo $0 $*"
@@ -60,7 +110,16 @@ require_root() {
   fi
 }
 
+# Linux: cần systemd. macOS: dùng launchd, không cần systemctl.
 require_systemd() {
+  if is_macos; then
+    if ! command -v launchctl >/dev/null 2>&1; then
+      err "Máy không có launchctl — không quản lý service được."
+      exit 1
+    fi
+    return 0
+  fi
+
   if ! command -v systemctl >/dev/null 2>&1; then
     err "Máy không có systemctl — script này cần systemd."
     exit 1
@@ -162,6 +221,89 @@ UNIT
   ok "Đã ghi unit và reload systemd."
 }
 
+# ─── Launchd (macOS) ────────────────────────────────────────────────────────
+#
+# macOS không có systemd. Dùng launchd cấp user:
+#   ~/Library/LaunchAgents/com.diepxuan.portalapp.expo.plist
+#
+# Đăng ký bằng `launchctl bootstrap gui/$UID <plist>` — chạy dưới phiên user,
+# không cần sudo. `KeepAlive` thay cho Restart=on-failure của systemd.
+
+LAUNCHD_LABEL="com.diepxuan.portalapp.expo"
+LAUNCHD_PLIST="${HOME}/Library/LaunchAgents/${LAUNCHD_LABEL}.plist"
+
+write_launchd_plist() {
+  local mode="${1:-tunnel}"
+  local tunnel_flag='--tunnel'
+
+  if [ "$mode" = "lan" ]; then
+    tunnel_flag='--lan'
+  fi
+
+  mkdir -p "$(dirname "$LAUNCHD_PLIST")" "$LOG_DIR"
+
+  info "Đang ghi plist: $LAUNCHD_PLIST (chế độ: $mode)"
+
+  # Nạp EXPO_TOKEN qua EnvironmentVariables để Expo CLI dùng account đúng.
+  local token_entry=''
+  if [ -f "${HOME}/.expo/token" ]; then
+    local token
+    token="$(cat "${HOME}/.expo/token")"
+    token_entry="        <key>EXPO_TOKEN</key>
+        <string>${token}</string>"
+  fi
+
+  cat > "$LAUNCHD_PLIST" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>${LAUNCHD_LABEL}</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>${NODE_BIN_DIR}/npx</string>
+        <string>expo</string>
+        <string>start</string>
+        <string>${tunnel_flag}</string>
+        <string>--port</string>
+        <string>${PORT}</string>
+    </array>
+    <key>WorkingDirectory</key>
+    <string>${PROJECT_DIR}</string>
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>NODE_ENV</key>
+        <string>development</string>
+        <key>EXPO_NO_TELEMETRY</key>
+        <string>1</string>
+        <key>PATH</key>
+        <string>${NODE_BIN_DIR}:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+${token_entry}
+    </dict>
+    <key>RunAtLoad</key>
+    <true/>
+    <key>KeepAlive</key>
+    <dict>
+        <key>SuccessfulExit</key>
+        <false/>
+    </dict>
+    <key>StandardOutPath</key>
+    <string>${LOG_DIR}/expo.log</string>
+    <key>StandardErrorPath</key>
+    <string>${LOG_DIR}/expo.log</string>
+</dict>
+</plist>
+PLIST
+
+  chmod 600 "$LAUNCHD_PLIST"
+  ok "Đã ghi plist."
+}
+
+launchd_is_loaded() {
+  launchctl print "gui/$(id -u)/${LAUNCHD_LABEL}" >/dev/null 2>&1
+}
+
 # ─── Đọc tunnel URL của lần chạy HIỆN TẠI ─────────────────────────────────────
 
 # Log tích luỹ qua nhiều lần restart (append), nên `tail -1` có thể trả URL của
@@ -173,7 +315,12 @@ UNIT
 current_tunnel_url() {
   local since_epoch url
 
-  since_epoch="$(date -d "$(systemctl show -p ActiveEnterTimestamp --value "${SERVICE_NAME}.service" 2>/dev/null)" +%s 2>/dev/null || echo 0)"
+  if is_macos; then
+    # macOS không có systemctl — dùng thời điểm file log được ghi lần cuối.
+    since_epoch=0
+  else
+    since_epoch="$(date -d "$(systemctl show -p ActiveEnterTimestamp --value "${SERVICE_NAME}.service" 2>/dev/null)" +%s 2>/dev/null || echo 0)"
+  fi
 
   if [ "$since_epoch" -gt 0 ] && [ -f "${LOG_DIR}/expo.log" ]; then
     # Chỉ đọc các dòng được ghi SAU mốc start. Log không có timestamp từng dòng
@@ -319,6 +466,13 @@ UNIT
 
 cmd_healthcheck() {
   local mode="${1:-loop}"
+
+  if is_macos; then
+    warn "Healthcheck dùng systemd timer — chưa hỗ trợ trên macOS."
+    dim "Trên macOS, launchd đã có KeepAlive tự khởi động lại khi process chết."
+    dim "Tunnel đứt mà process còn sống thì cần restart tay: ./dev.sh restart"
+    return 0
+  fi
 
   # --once: chế độ cho systemd timer gọi (chạy 1 lần rồi thoát)
   if [ "$mode" = "--once" ]; then
@@ -589,6 +743,51 @@ cmd_watch() {
 
 # ─── Hành động ───────────────────────────────────────────────────────────────
 
+# Khởi động Expo trên macOS qua launchd (không cần systemd, không cần root).
+cmd_start_macos() {
+  local mode="${1:-tunnel}"
+
+  write_launchd_plist "$mode"
+
+  # Nếu đã load từ trước, bootout trước để nạp cấu hình mới.
+  if launchd_is_loaded; then
+    launchctl bootout "gui/$(id -u)/${LAUNCHD_LABEL}" >/dev/null 2>&1 || true
+  fi
+
+  info "Đang bật service qua launchd..."
+  if ! launchctl bootstrap "gui/$(id -u)" "$LAUNCHD_PLIST" 2>/dev/null; then
+    err "Không load được plist. Thử: launchctl load -w $LAUNCHD_PLIST"
+    exit 1
+  fi
+  launchctl enable "gui/$(id -u)/${LAUNCHD_LABEL}" >/dev/null 2>&1 || true
+
+  ok "Service đã bật (launchd: ${LAUNCHD_LABEL})."
+
+  info "Chờ Metro lấy tunnel URL (tối đa 90s)..."
+  local url=''
+  for _ in $(seq 1 90); do
+    url="$(latest_tunnel_url)"
+    if [ -n "$url" ]; then
+      break
+    fi
+    sleep 1
+  done
+
+  echo
+  if [ -n "$url" ]; then
+    info "Tunnel URL:"
+    printf '  %s%s%s\n' "$C_OK" "$url" "$C_END"
+    info "Mở trên iPhone: thay https:// bằng exps://"
+    printf '  %sexps://%s%s\n' "$C_OK" "${url#https://}" "$C_END"
+  else
+    warn "Chưa thấy tunnel URL sau 90s."
+    dim "  tail -50 ${LOG_DIR}/expo.log"
+  fi
+  echo
+  dim "Log: ${LOG_DIR}/expo.log"
+  dim "Dừng: ./dev.sh stop"
+}
+
 cmd_start() {
   local mode="${1:-tunnel}"
   require_root "$@"
@@ -596,6 +795,12 @@ cmd_start() {
   require_project
 
   install_deps
+
+  if is_macos; then
+    cmd_start_macos "$mode"
+    return $?
+  fi
+
   write_unit "$mode"
 
   info "Đang bật service ${SERVICE_NAME}..."
@@ -619,7 +824,8 @@ cmd_start() {
   ok "Service đã bật."
 
   # Bật healthcheck tự phục hồi tunnel (trừ khi bị tắt bằng HEALTHCHECK=0)
-  if [ "${HEALTHCHECK:-1}" != "0" ]; then
+  # macOS không có systemd timer → bỏ qua (đã return sớm ở cmd_start_macos).
+  if [ "${HEALTHCHECK:-1}" != "0" ] && ! is_macos; then
     if write_healthcheck_timer "$HEALTH_INTERVAL"; then
       info "Healthcheck: mỗi ${HEALTH_INTERVAL}s, log ${LOG_DIR}/healthcheck.log"
     else
@@ -645,6 +851,34 @@ cmd_start() {
 cmd_stop() {
   require_root "$@"
   require_systemd
+
+  if is_macos; then
+    if launchd_is_loaded; then
+      info "Đang tắt service qua launchd..."
+      launchctl bootout "gui/$(id -u)/${LAUNCHD_LABEL}" >/dev/null 2>&1 || true
+      ok "Đã dừng service."
+    else
+      warn "Service chưa chạy."
+    fi
+
+    if [ -f "$LAUNCHD_PLIST" ]; then
+      rm -f "$LAUNCHD_PLIST"
+      ok "Đã xoá plist: $LAUNCHD_PLIST"
+    fi
+
+    # Dọn process còn giữ port
+    local mac_pid
+    mac_pid="$(lsof -ti ":${PORT}" 2>/dev/null | head -1 || true)"
+    if [ -n "${mac_pid:-}" ]; then
+      info "Còn process giữ port ${PORT} (pid ${mac_pid}) — đang dừng..."
+      kill "$mac_pid" 2>/dev/null || true
+      sleep 2
+      kill -9 "$mac_pid" 2>/dev/null || true
+    fi
+
+    ok "Đã dọn sạch."
+    return 0
+  fi
 
   if [ ! -f "$UNIT_FILE" ]; then
     warn "Service chưa được cài — không có gì để tắt."
@@ -685,6 +919,20 @@ cmd_restart() {
   require_root "$@"
   require_systemd
 
+  if is_macos; then
+    if [ ! -f "$LAUNCHD_PLIST" ]; then
+      err "Service chưa được cài. Chạy trước: ./dev.sh start"
+      exit 1
+    fi
+    info "Đang restart qua launchd..."
+    launchctl kickstart -k "gui/$(id -u)/${LAUNCHD_LABEL}" >/dev/null 2>&1 \
+      || { err "kickstart thất bại. Thử ./dev.sh stop && ./dev.sh start"; exit 1; }
+    ok "Đã restart."
+    echo
+    dim "Log: ${LOG_DIR}/expo.log"
+    return 0
+  fi
+
   if [ ! -f "$UNIT_FILE" ]; then
     err "Service chưa được cài. Chạy trước: ./dev.sh start"
     exit 1
@@ -699,6 +947,23 @@ cmd_restart() {
 
 cmd_status() {
   require_systemd
+
+  if is_macos; then
+    if ! launchd_is_loaded; then
+      warn "Service chưa chạy (launchd: ${LAUNCHD_LABEL})."
+      return 0
+    fi
+    info "launchd: ${LAUNCHD_LABEL} — đang chạy"
+    launchctl print "gui/$(id -u)/${LAUNCHD_LABEL}" 2>/dev/null | grep -E "state|pid|program|path" | head -6
+    echo
+    local mac_url
+    mac_url="$(current_tunnel_url)"
+    if [ -n "$mac_url" ]; then
+      info "Tunnel URL gần nhất:"
+      printf '  exps://%s\n' "${mac_url#https://}"
+    fi
+    return 0
+  fi
 
   if [ ! -f "$UNIT_FILE" ]; then
     warn "Service chưa được cài."
@@ -726,7 +991,7 @@ cmd_logs() {
 
 usage() {
   cat <<EOF
-dev.sh — quản lý Expo dev server của portal-app (systemd)
+dev.sh — quản lý Expo dev server của portal-app (Linux: systemd · macOS: launchd)
 
   ./dev.sh start [--lan]   Cài (nếu cần) + bật service. Mặc định tunnel.
   ./dev.sh stop            Tắt + xoá service, dọn process còn sót.
@@ -744,7 +1009,8 @@ Biến môi trường:
   WATCH_BRANCH     nhánh theo dõi (mặc định main)
   IOS_DEVICE       iPhone để cài (tên hoặc UDID); trống = tự phát hiện
 
-Service: ${SERVICE_NAME}.service
+Linux:   systemd unit ${SERVICE_NAME}.service (cần root)
+macOS:   launchd ${LAUNCHD_LABEL} (không cần root)
 Log:     ${LOG_DIR}/expo.log
 Health:  ${LOG_DIR}/healthcheck.log
 Watch:   ${LOG_DIR}/watch.log
