@@ -74,7 +74,8 @@ và `cf-ray` có mặt. Response 404 có trace `/var/www/html/vendor/laravel/...
 | Context công ty/năm | app lưu local, gửi header `X-Company-Id` + `X-Year`, web session KHÔNG đổi |
 | EAS env | biến đã set cho development/preview/production |
 | Expo account | `caothu159` (User) — KHÔNG dùng token robot `claw` cho Expo Go |
-| Dev server | `./dev.sh start|stop|restart` — systemd unit `portal-app-expo`, log `/var/log/portal-app-expo/expo.log` |
+| Dev server (Linux) | `./dev.sh start|stop|restart` — systemd unit `portal-app-expo` (cần sudo), log `/var/log/portal-app-expo/expo.log` |
+| Dev server (macOS) | cùng lệnh — launchd `com.diepxuan.portalapp.expo` (KHÔNG cần sudo), log `~/Library/LaunchAgents` + `<project>/.dev-logs` nếu /var/log không ghi được |
 | Healthcheck | systemd timer `portal-app-expo-healthcheck` mỗi 60s, log `/var/log/portal-app-expo/healthcheck.log` |
 | Watch GitHub | `./dev.sh watch` — macOS: pull + build Release + cài iPhone; Linux: pull + restart Metro |
 | Tunnel | Mặc định `--tunnel` = `@expo/ws-tunnel` của Expo, domain `*.on.expo.app`, KHÔNG cần ngrok |
@@ -166,6 +167,23 @@ dùng `git status` (file local có thể dirty mà không phải code mới).
 1. Chữ ký `clean/dirty` không phát hiện được thay đổi khi repo đã dirty sẵn
 2. `git pull` trần fail nếu branch không có upstream → phải `fetch` + `merge --ff-only origin/<branch>`
 3. `${local_head:0:8}` là biến shell, không phải gọi hàm → `unbound variable` với `set -u`
+
+### 5.0a3. macOS không có systemd — dùng launchd (2026-12-07)
+
+`./dev.sh start` trên Mac báo `Máy không có systemctl — script này cần systemd`.
+Ba thứ phải sửa, không chỉ thay systemctl:
+
+| Vấn đề | Sửa |
+|---|---|
+| Không có systemd | Thêm nhánh launchd: `~/Library/LaunchAgents/*.plist` + `launchctl bootstrap gui/$UID` |
+| `PROJECT_DIR` hardcode `/data/portal-app` | Lấy theo `dirname $BASH_SOURCE` — đúng cả `/data/portal-app` và `~/portalapp` |
+| `LOG_DIR=/var/log` cần root trên Mac | Tự lùi về `<project>/.dev-logs` khi `/var/log` không ghi được |
+| `sudo` làm mất PATH của nvm | `find_node_bin_dir()` dò `SUDO_USER`, nvm, homebrew |
+| `systemctl show` trong `current_tunnel_url` | Bỏ qua trên macOS, dùng URL cuối trong log |
+
+`KeepAlive` của launchd thay `Restart=on-failure`; `launchctl kickstart -k` thay
+`systemctl restart`. Healthcheck (systemd timer) chưa hỗ trợ macOS — báo rõ thay
+vì lỗi khó hiểu.
 
 ### 5.0b. `.bashrc` vô dụng với shell non-interactive
 
