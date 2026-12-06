@@ -574,21 +574,25 @@ watch_apply_update() {
       if watch_build_macos; then
         ok "Đã cài app mới lên iPhone."
         dim "Log: ${LOG_DIR}/watch.log"
-      else
-        err "Build thất bại. Xem: tail -50 ${LOG_DIR}/watch.log"
+        return 0
       fi
+      err "Build thất bại. Xem: tail -50 ${LOG_DIR}/watch.log"
+      # Trả lỗi để nơi gọi biết app TRÊN MÁY chưa được cập nhật.
+      return 1
       ;;
     Linux)
       info "Linux — restart Metro để Expo Go nhận code mới..."
       if watch_restart_linux; then
         ok "Đã restart. Chờ tunnel mới rồi mở lại app trong Expo Go."
         dim "Tunnel URL mới: ./dev.sh status"
-      else
-        err "Restart thất bại. Xem: systemctl status ${SERVICE_NAME}"
+        return 0
       fi
+      err "Restart thất bại. Xem: systemctl status ${SERVICE_NAME}"
+      return 1
       ;;
     *)
       warn "Hệ điều hành không xác định ($(uname -s)) — chỉ pull code, không build/restart."
+      return 1
       ;;
   esac
 }
@@ -629,6 +633,67 @@ cmd_watch() {
 
   local cur_local
   cur_local="$(local_head)"
+
+  # ── macOS: LUÔN build + cài iPhone TRƯỚC, xong mới watch ────────────────
+  #
+  # Trước đây chỉ build khi local lệch remote. Nếu máy đã ở commit mới nhất
+  # thì vào watch luôn → iPhone KHÔNG có app. Yêu cầu của Sếp: build xong,
+  # cài lên iPhone xong, rồi mới watch.
+  if is_macos; then
+    if [ "$last_remote" != "$cur_local" ]; then
+      warn "Máy này đang ở commit cũ (${cur_local:0:8}), GitHub có ${last_remote:0:8}."
+      info "Bước 1/2: pull code mới..."
+      if ! watch_apply_update; then
+        err "Pull thất bại — dừng, không vào watch."
+        exit 1
+      fi
+      # watch_apply_update đã build + cài trên macOS → xong bước 2
+      last_remote="$(remote_head)"
+      echo
+      ok "Đã build và cài app lên iPhone. Bắt đầu watch."
+    else
+      dim "Code đã ở commit mới nhất: ${cur_local:0:8}"
+
+      # Chưa chắc iPhone đã có app → build lần đầu là bắt buộc.
+      info "Bước 1/1: build Release và cài lên iPhone (bắt buộc trước khi watch)..."
+      if ! watch_build_macos; then
+        err "Build/cài thất bại — KHÔNG vào watch."
+        err "Xem log: tail -50 ${LOG_DIR}/watch.log"
+        err "Hoặc chạy riêng: npx expo run:ios --device --configuration Release"
+        exit 1
+      fi
+      ok "Đã cài app lên iPhone. Bắt đầu watch."
+    fi
+
+    echo
+    info "Đang chờ commit mới trên GitHub (Ctrl-C để dừng)..."
+    echo
+
+    trap 'echo; info "Đã dừng watch."; exit 0' INT TERM
+
+    while true; do
+      sleep "$interval"
+
+      current_remote="$(remote_head)"
+      if [ -z "$current_remote" ] || [ "$current_remote" = "$last_remote" ]; then
+        continue
+      fi
+
+      last_remote="$current_remote"
+
+      echo
+      ok "GitHub có commit mới: ${current_remote:0:8} — $(date '+%H:%M:%S')"
+      printf '%s [watch] commit mới trên GitHub: %s\n' \
+        "$(date '+%Y-%m-%d %H:%M:%S')" "$current_remote" >>"${LOG_DIR}/watch.log"
+
+      watch_apply_update
+
+      echo
+      info "Tiếp tục chờ commit mới (Ctrl-C để dừng)..."
+    done
+  fi
+
+  # ── Linux: giữ hành vi cũ ──────────────────────────────────────────────
   if [ "$last_remote" != "$cur_local" ]; then
     warn "Máy này đang ở commit cũ (${cur_local:0:8}), GitHub có ${last_remote:0:8}."
     info "Áp dụng ngay lần đầu..."
@@ -866,13 +931,13 @@ usage() {
   cat <<EOF
 dev.sh — Linux: service Metro cho Expo Go · macOS: build app cài iPhone
 
-  ./dev.sh start [--lan]   Linux: bật service Metro. macOS: watch + build iPhone.
+  ./dev.sh start [--lan]   Linux: bật service Metro. macOS: build+cài iPhone rồi watch.
   ./dev.sh stop            Tắt + xoá service, dọn process còn sót.
   ./dev.sh restart         Chỉ restart service (không cài lại, không xoá).
   ./dev.sh status          Xem trạng thái + tunnel URL.
   ./dev.sh logs            Theo dõi log trực tiếp.
   ./dev.sh healthcheck [giây]  Bật kiểm tra tunnel định kỳ (mặc định 60s).
-  ./dev.sh watch [giây]    Theo dõi GitHub: macOS build Release, Linux restart Metro.
+  ./dev.sh watch [giây]    macOS: build+cài TRƯỚC, xong mới watch. Linux: restart Metro.
 
 Biến môi trường:
   EXPO_PORT        cổng Metro (mặc định 8081)
