@@ -69,13 +69,14 @@ và `cf-ray` có mặt. Response 404 có trace `/var/www/html/vendor/laravel/...
 
 | Quyết định | Nội dung |
 |---|---|
-| Base URL | `.env.development` = dev, `.env.production` = production (commit cả 2) |
+| Base URL | `.env.development` = dev, `.env.production` = **TẠM trỏ dev** vì production chưa deploy API |
 | Fallback code | trỏ **production**, KHÔNG trỏ `portal.diepxuan.corp` (LAN) |
 | Context công ty/năm | app lưu local, gửi header `X-Company-Id` + `X-Year`, web session KHÔNG đổi |
 | EAS env | biến đã set cho development/preview/production |
 | Expo account | `caothu159` (User) — KHÔNG dùng token robot `claw` cho Expo Go |
 | Dev server | `./dev.sh start|stop|restart` — systemd unit `portal-app-expo`, log `/var/log/portal-app-expo/expo.log` |
 | Healthcheck | systemd timer `portal-app-expo-healthcheck` mỗi 60s, log `/var/log/portal-app-expo/healthcheck.log` |
+| Watch GitHub | `./dev.sh watch` — macOS: pull + build Release + cài iPhone; Linux: pull + restart Metro |
 | Tunnel | Mặc định `--tunnel` = `@expo/ws-tunnel` của Expo, domain `*.on.expo.app`, KHÔNG cần ngrok |
 | Mạng | **CHỈ dùng tunnel.** Sếp KHÔNG có LAN — không đề xuất `--lan` nữa (Sếp đã yêu cầu rõ 2026-12-06) |
 
@@ -135,6 +136,11 @@ Tunnel connection has been closed. This is often related to intermittent
 connection problems with the tunnel service.
 ```
 
+`expo run:ios --device` **KHÔNG có giá trị sẽ hiện prompt chọn thiết bị** → treo
+vòng lặp watch vì không ai bấm. Phải truyền cụ thể `--device "<UDID>"`.
+`dev.sh watch` tự phát hiện qua `xcrun xctrace list devices`, hoặc dùng biến
+`IOS_DEVICE` để chỉ định tay.
+
 `Restart=on-failure` KHÔNG cứu được vì process không chết — tunnel đứt bên
 trong process. Đã thêm healthcheck systemd timer (`dev.sh healthcheck`) kiểm
 tra tunnel mỗi 60s và restart khi không trả 2xx.
@@ -143,6 +149,23 @@ tra tunnel mỗi 60s và restart khi không trả 2xx.
 chết — hàm đó chỉ trả URL đang sống, nên khi MỌI URL đều chết nó trả rỗng và
 healthcheck tưởng "chưa kịp lấy tunnel". Phải dùng `latest_tunnel_url()`
 (URL cuối trong log, không verify) rồi tự kiểm tra HTTP status.
+
+### 5.0a2. Watch theo GitHub, không theo file local (2026-12-06)
+
+Sếp yêu cầu rõ: watch **code mới nhất trên GitHub**, không phải sửa file local.
+
+| Máy | Hành vi `./dev.sh watch` |
+|---|---|
+| macOS | pull → `expo run:ios --device --configuration Release --no-bundler` → cài iPhone |
+| Linux | pull → `systemctl restart portal-app-expo` → Expo Go dùng tunnel mới |
+
+Phát hiện bằng `git ls-remote origin refs/heads/<branch>` — so commit remote, KHÔNG
+dùng `git status` (file local có thể dirty mà không phải code mới).
+
+**Ba lỗi tự phát hiện khi viết:**
+1. Chữ ký `clean/dirty` không phát hiện được thay đổi khi repo đã dirty sẵn
+2. `git pull` trần fail nếu branch không có upstream → phải `fetch` + `merge --ff-only origin/<branch>`
+3. `${local_head:0:8}` là biến shell, không phải gọi hàm → `unbound variable` với `set -u`
 
 ### 5.0b. `.bashrc` vô dụng với shell non-interactive
 
