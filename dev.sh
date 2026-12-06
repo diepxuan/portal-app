@@ -30,6 +30,9 @@ UNIT_FILE="/etc/systemd/system/${SERVICE_NAME}.service"
 PORT="${EXPO_PORT:-8081}"
 LOG_DIR="/var/log/${SERVICE_NAME}"
 
+# Chu kỳ healthcheck tunnel (giây). Đổi bằng: HEALTH_INTERVAL=120 ./dev.sh healthcheck
+HEALTH_INTERVAL="${HEALTH_INTERVAL:-60}"
+
 # node cài qua nvm — systemd không đọc ~/.bashrc nên phải trỏ tuyệt đối.
 NODE_BIN_DIR="$(dirname "$(command -v node)")"
 
@@ -191,6 +194,151 @@ current_tunnel_url() {
   return 0
 }
 
+# ─── Healthcheck tự phục hồi tunnel ─────────────────────────────────────────
+#
+# Vì sao cần: tunnel của Expo đứt bên trong process (log: "Tunnel connection
+# has been closed"), nhưng process vẫn sống và Metro vẫn phục vụ localhost.
+# `Restart=on-failure` KHÔNG cứu được vì process không chết — sự cố thật đã
+# gặp: service chạy 6 ngày, tunnel chết, iPhone không vào được.
+#
+# Cơ chế: systemd timer chạy mỗi HEALTH_INTERVAL giây, kiểm tra tunnel URL
+# bằng HTTP. Nếu không trả 2xx → restart service để lấy tunnel mới.
+
+HEALTH_SERVICE="${SERVICE_NAME}-healthcheck"
+
+# URL MỚI NHẤT trong log, KHÔNG kiểm tra còn sống.
+#
+# Khác `current_tunnel_url()` (hàm đó chỉ trả URL đang sống). Healthcheck phải
+# tự kiểm tra liveness, nếu dùng `current_tunnel_url()` thì khi MỌI URL đều
+# chết nó trả rỗng → không bao giờ phát hiện được sự cố.
+latest_tunnel_url() {
+  grep -oE 'https://[a-z0-9-]+\.on\.expo\.app' "${LOG_DIR}/expo.log" 2>/dev/null | tail -1
+}
+
+# Trả 0 nếu tunnel cần restart (đang chết), 1 nếu còn sống.
+tunnel_is_dead() {
+  local url code
+
+  url="$(latest_tunnel_url)"
+
+  # Chưa kịp lấy tunnel (service vừa start) → chưa kết luận chết.
+  if [ -z "$url" ]; then
+    return 1
+  fi
+
+  code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 "$url" 2>/dev/null || echo 000)"
+
+  case "$code" in
+    2*|3*) return 1 ;;   # 2xx/3xx = còn sống
+    *)     return 0 ;;   # 502, 000 (timeout), 4xx, 5xx = chết
+  esac
+}
+
+# Chạy 1 lần kiểm tra. Ghi log, restart nếu tunnel chết.
+# Trả 0 nếu đã restart (hoặc không cần), 1 nếu service không chạy.
+run_healthcheck_once() {
+  local stamp url code
+
+  stamp="$(date '+%Y-%m-%d %H:%M:%S')"
+
+  if ! systemctl is-active --quiet "${SERVICE_NAME}.service"; then
+    printf '%s [healthcheck] service không chạy — bỏ qua\n' "$stamp" >>"${LOG_DIR}/healthcheck.log"
+    return 1
+  fi
+
+  if ! tunnel_is_dead; then
+    printf '%s [healthcheck] OK %s\n' "$stamp" "$(latest_tunnel_url)" >>"${LOG_DIR}/healthcheck.log"
+    return 0
+  fi
+
+  printf '%s [healthcheck] tunnel CHẾT (%s) — restart service\n' "$stamp" "$(latest_tunnel_url)" \
+    >>"${LOG_DIR}/healthcheck.log"
+
+  systemctl restart "${SERVICE_NAME}.service" >/dev/null 2>&1 || true
+
+  # Chờ tunnel mới xuất hiện trong log (tối đa 90s)
+  local waited=0
+  while [ "$waited" -lt 90 ]; do
+    sleep 5
+    waited=$((waited + 5))
+    if ! tunnel_is_dead; then
+      printf '%s [healthcheck] đã phục hồi → %s\n' \
+        "$(date '+%Y-%m-%d %H:%M:%S')" "$(latest_tunnel_url)" >>"${LOG_DIR}/healthcheck.log"
+      return 0
+    fi
+  done
+
+  printf '%s [healthcheck] restart xong nhưng tunnel vẫn chết sau 90s\n' \
+    "$(date '+%Y-%m-%d %H:%M:%S')" >>"${LOG_DIR}/healthcheck.log"
+  return 1
+}
+
+# Sinh và bật systemd timer.
+write_healthcheck_timer() {
+  local interval="${1:-$HEALTH_INTERVAL}"
+
+  mkdir -p "$LOG_DIR"
+
+  cat > "/etc/systemd/system/${HEALTH_SERVICE}.service" <<UNIT
+[Unit]
+Description=portal-app tunnel healthcheck (mỗi ${interval}s)
+Documentation=file://${PROJECT_DIR}/dev.sh
+After=${SERVICE_NAME}.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=${PROJECT_DIR}
+Environment=PATH=${NODE_BIN_DIR}:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+ExecStart=${PROJECT_DIR}/dev.sh healthcheck --once
+UNIT
+
+  cat > "/etc/systemd/system/${HEALTH_SERVICE}.timer" <<UNIT
+[Unit]
+Description=portal-app tunnel healthcheck mỗi ${interval}s
+
+[Timer]
+OnBootSec=120
+OnUnitActiveSec=${interval}
+AccuracySec=5s
+Unit=${HEALTH_SERVICE}.service
+
+[Install]
+WantedBy=timers.target
+UNIT
+
+  systemctl daemon-reload
+  systemctl enable --now "${HEALTH_SERVICE}.timer" >/dev/null 2>&1
+}
+
+cmd_healthcheck() {
+  local mode="${1:-loop}"
+
+  # --once: chế độ cho systemd timer gọi (chạy 1 lần rồi thoát)
+  if [ "$mode" = "--once" ]; then
+    require_systemd
+    mkdir -p "$LOG_DIR"
+    run_healthcheck_once
+    exit $?
+  fi
+
+  require_root "$@"
+  require_systemd
+
+  if [ ! -f "$UNIT_FILE" ]; then
+    err "Service chưa được cài. Chạy trước: ./dev.sh start"
+    exit 1
+  fi
+
+  local interval="${2:-$HEALTH_INTERVAL}"
+  info "Bật healthcheck mỗi ${interval}s (systemd timer: ${HEALTH_SERVICE}.timer)"
+  write_healthcheck_timer "$interval"
+  ok "Đã bật."
+  echo
+  dim "Log: ${LOG_DIR}/healthcheck.log"
+  dim "Trạng thái: systemctl status ${HEALTH_SERVICE}.timer"
+  dim "Tắt: ./dev.sh stop (xoá luôn timer)"
+}
+
 # ─── Hành động ───────────────────────────────────────────────────────────────
 
 cmd_start() {
@@ -221,6 +369,13 @@ cmd_start() {
   done
 
   ok "Service đã bật."
+
+  # Bật healthcheck tự phục hồi tunnel (trừ khi bị tắt bằng HEALTHCHECK=0)
+  if [ "${HEALTHCHECK:-1}" != "0" ]; then
+    write_healthcheck_timer "$HEALTH_INTERVAL" || warn "Không bật được healthcheck timer."
+    info "Healthcheck: mỗi ${HEALTH_INTERVAL}s, log ${LOG_DIR}/healthcheck.log"
+  fi
+
   echo
   if [ -n "$url" ]; then
     info "Tunnel URL:"
@@ -250,6 +405,15 @@ cmd_stop() {
     systemctl daemon-reload
     systemctl reset-failed "${SERVICE_NAME}.service" >/dev/null 2>&1 || true
     ok "Đã tắt và xoá unit file."
+  fi
+
+  # Tắt healthcheck timer trước khi dọn service
+  if [ -f "/etc/systemd/system/${HEALTH_SERVICE}.timer" ]; then
+    info "Đang tắt healthcheck timer..."
+    systemctl disable --now "${HEALTH_SERVICE}.timer" >/dev/null 2>&1 || true
+    rm -f "/etc/systemd/system/${HEALTH_SERVICE}.timer" "/etc/systemd/system/${HEALTH_SERVICE}.service"
+    systemctl daemon-reload
+    ok "Đã tắt và xoá healthcheck timer."
   fi
 
   # Dọn process còn sót giữ port (nếu systemd kill chưa sạch)
@@ -318,12 +482,16 @@ dev.sh — quản lý Expo dev server của portal-app (systemd)
   ./dev.sh restart         Chỉ restart service (không cài lại, không xoá).
   ./dev.sh status          Xem trạng thái + tunnel URL.
   ./dev.sh logs            Theo dõi log trực tiếp.
+  ./dev.sh healthcheck [giây]  Bật kiểm tra tunnel định kỳ (mặc định 60s).
 
 Biến môi trường:
-  EXPO_PORT   cổng Metro (mặc định 8081)
+  EXPO_PORT        cổng Metro (mặc định 8081)
+  HEALTH_INTERVAL  chu kỳ healthcheck, giây (mặc định 60)
+  HEALTHCHECK=0    không bật healthcheck khi start
 
 Service: ${SERVICE_NAME}.service
 Log:     ${LOG_DIR}/expo.log
+Health:  ${LOG_DIR}/healthcheck.log
 EOF
 }
 
@@ -344,5 +512,9 @@ case "${1:-}" in
   restart) shift; cmd_restart "$@" ;;
   status)  cmd_status ;;
   logs)    cmd_logs ;;
+  healthcheck)
+    shift
+    cmd_healthcheck "$@"
+    ;;
   *)       usage; exit 1 ;;
 esac

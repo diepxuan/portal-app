@@ -75,6 +75,7 @@ và `cf-ray` có mặt. Response 404 có trace `/var/www/html/vendor/laravel/...
 | EAS env | biến đã set cho development/preview/production |
 | Expo account | `caothu159` (User) — KHÔNG dùng token robot `claw` cho Expo Go |
 | Dev server | `./dev.sh start|stop|restart` — systemd unit `portal-app-expo`, log `/var/log/portal-app-expo/expo.log` |
+| Healthcheck | systemd timer `portal-app-expo-healthcheck` mỗi 60s, log `/var/log/portal-app-expo/healthcheck.log` |
 | Tunnel | Mặc định `--tunnel` = `@expo/ws-tunnel` của Expo, domain `*.on.expo.app`, KHÔNG cần ngrok |
 
 ---
@@ -122,6 +123,25 @@ ba lần đều chặn đúng thứ hợp lệ:
 
 **Quy tắc:** khi cần validate, phải kiểm chứng bằng API/source thật trước, không suy
 từ kinh nghiệm. Với danh tính thì kiểm `__typename`/`user_type`, không tin tên hiển thị.
+
+### 5.0a. Tunnel Expo không bền cho service dài ngày (2026-12-06)
+
+Service chạy 6 ngày, `systemctl is-active` vẫn **active**, Metro vẫn phục vụ
+localhost, nhưng tunnel đã chết → iPhone không vào được. Log:
+
+```
+Tunnel connection has been closed. This is often related to intermittent
+connection problems with the tunnel service.
+```
+
+`Restart=on-failure` KHÔNG cứu được vì process không chết — tunnel đứt bên
+trong process. Đã thêm healthcheck systemd timer (`dev.sh healthcheck`) kiểm
+tra tunnel mỗi 60s và restart khi không trả 2xx.
+
+**Lưu ý khi viết healthcheck:** KHÔNG dùng `current_tunnel_url()` để phát hiện
+chết — hàm đó chỉ trả URL đang sống, nên khi MỌI URL đều chết nó trả rỗng và
+healthcheck tưởng "chưa kịp lấy tunnel". Phải dùng `latest_tunnel_url()`
+(URL cuối trong log, không verify) rồi tự kiểm tra HTTP status.
 
 ### 5.0b. `.bashrc` vô dụng với shell non-interactive
 
