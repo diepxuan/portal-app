@@ -237,7 +237,7 @@ tunnel_is_dead() {
 # Chạy 1 lần kiểm tra. Ghi log, restart nếu tunnel chết.
 # Trả 0 nếu đã restart (hoặc không cần), 1 nếu service không chạy.
 run_healthcheck_once() {
-  local stamp url code
+  local stamp
 
   stamp="$(date '+%Y-%m-%d %H:%M:%S')"
 
@@ -307,7 +307,14 @@ WantedBy=timers.target
 UNIT
 
   systemctl daemon-reload
-  systemctl enable --now "${HEALTH_SERVICE}.timer" >/dev/null 2>&1
+
+  # Phải trả mã lỗi: nuốt lỗi rồi in "Đã bật" là báo sai cho user.
+  if ! systemctl enable --now "${HEALTH_SERVICE}.timer" >/dev/null 2>&1; then
+    err "Không bật được ${HEALTH_SERVICE}.timer"
+    return 1
+  fi
+
+  return 0
 }
 
 cmd_healthcheck() {
@@ -331,7 +338,11 @@ cmd_healthcheck() {
 
   local interval="${2:-$HEALTH_INTERVAL}"
   info "Bật healthcheck mỗi ${interval}s (systemd timer: ${HEALTH_SERVICE}.timer)"
-  write_healthcheck_timer "$interval"
+
+  if ! write_healthcheck_timer "$interval"; then
+    exit 1
+  fi
+
   ok "Đã bật."
   echo
   dim "Log: ${LOG_DIR}/healthcheck.log"
@@ -372,8 +383,11 @@ cmd_start() {
 
   # Bật healthcheck tự phục hồi tunnel (trừ khi bị tắt bằng HEALTHCHECK=0)
   if [ "${HEALTHCHECK:-1}" != "0" ]; then
-    write_healthcheck_timer "$HEALTH_INTERVAL" || warn "Không bật được healthcheck timer."
-    info "Healthcheck: mỗi ${HEALTH_INTERVAL}s, log ${LOG_DIR}/healthcheck.log"
+    if write_healthcheck_timer "$HEALTH_INTERVAL"; then
+      info "Healthcheck: mỗi ${HEALTH_INTERVAL}s, log ${LOG_DIR}/healthcheck.log"
+    else
+      warn "Service vẫn chạy, nhưng KHÔNG có healthcheck tự phục hồi tunnel."
+    fi
   fi
 
   echo
