@@ -240,11 +240,22 @@ Tool write yêu cầu đọc file trong cùng turn trước khi overwrite.
 - ✅ Màn hình login + home
 - ✅ `eas.json` 3 profile + liên kết EAS
 - ✅ `dev.sh` — service systemd cho Expo dev server
+- ✅ `ios.bundleIdentifier` + `android.package` = **`com.diepxuan.portalapp`** (PR #11)
 
 ### 6.4 Còn thiếu trong repo
 
-- `ios.bundleIdentifier` + `android.package` (cần trước khi build store)
-- Các màn hình nghiệp vụ (chờ API danh mục — Portal hiện có 0 endpoint nghiệp vụ)
+- Các màn hình nghiệp vụ (chờ API danh mục + Portal sửa `ma_cty`)
+
+### 6.4b Bundle ID — ĐÃ CHỐT
+
+| Hạng mục | Giá trị |
+|---|---|
+| iOS | `com.diepxuan.portalapp` |
+| Android | `com.diepxuan.portalapp` |
+
+**Không đổi được sau khi phát hành App Store.** Sếp đã có lúc tự đổi thành
+`com.caothu159.portal-app` (commit `5bc80e1 xcode`) nhưng merge giữ bản
+`com.diepxuan.portalapp`. Sếp chốt giữ giá trị này (2026-12-06).
 
 ### 6.5 Màn hình đã có
 
