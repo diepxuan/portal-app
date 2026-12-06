@@ -368,6 +368,14 @@ cmd_healthcheck() {
 WATCH_INTERVAL="${WATCH_INTERVAL:-60}"
 WATCH_BRANCH="${WATCH_BRANCH:-main}"
 
+# Thiết bị iOS để cài. Để trống = tự phát hiện iPhone đang cắm.
+#
+# `expo run:ios --device` KHÔNG có giá trị sẽ HIỆN PROMPT chọn thiết bị — chết
+# trong chế độ watch vì không có ai bấm. Phải truyền giá trị cụ thể:
+#   IOS_DEVICE="iPhone của Đức"   (khớp theo tên)
+#   IOS_DEVICE=00008030-001004... (khớp theo UDID — chắc chắn nhất)
+IOS_DEVICE="${IOS_DEVICE:-}"
+
 # Commit hiện tại của remote — dùng làm mốc phát hiện thay đổi.
 remote_head() {
   cd "$PROJECT_DIR" 2>/dev/null || return 1
@@ -380,16 +388,52 @@ local_head() {
   git rev-parse HEAD 2>/dev/null
 }
 
+# Tìm UDID của iPhone đang cắm (chỉ macOS). Rỗng nếu không tìm thấy.
+#
+# Dùng `xcrun xctrace list devices` — có sẵn trong Xcode, không cần cài thêm.
+# Chỉ lấy dòng có "iPhone" và có UDID dạng 8-16 hex hoặc 40 hex.
+detect_iphone_udid() {
+  if [ "$(uname -s)" != 'Darwin' ]; then
+    return 0
+  fi
+
+  if ! command -v xcrun >/dev/null 2>&1; then
+    return 0
+  fi
+
+  # Bỏ 2 dòng đầu (== Devices == / -- iOS --); lấy dòng iPhone có UDID.
+  xcrun xctrace list devices 2>/dev/null \
+    | grep -i 'iphone' \
+    | grep -oE '\(([0-9A-Fa-f-]{8,})\)' \
+    | head -1 \
+    | tr -d '()'
+}
+
 # macOS: pull code mới nhất, build Release, cài lên iPhone.
 watch_build_macos() {
-  local stamp
+  local stamp device_arg
   stamp="$(date '+%Y-%m-%d %H:%M:%S')"
 
-  printf '%s [watch] macOS: bắt đầu build Release\n' "$stamp" >>"${LOG_DIR}/watch.log"
+  # Xác định thiết bị — tránh prompt treo vòng lặp watch.
+  if [ -n "$IOS_DEVICE" ]; then
+    device_arg="$IOS_DEVICE"
+  else
+    device_arg="$(detect_iphone_udid)"
+  fi
+
+  if [ -z "$device_arg" ]; then
+    printf '%s [watch] macOS: KHÔNG tìm thấy iPhone nào đang cắm — bỏ qua build\n' \
+      "$stamp" >>"${LOG_DIR}/watch.log"
+    return 1
+  fi
+
+  printf '%s [watch] macOS: bắt đầu build Release cho %s\n' "$stamp" "$device_arg" \
+    >>"${LOG_DIR}/watch.log"
 
   # --no-bundler: Release đã embed JS, không cần Metro.
+  # --device "$device_arg": truyền giá trị cụ thể để KHÔNG hiện prompt chọn máy.
   if ( cd "$PROJECT_DIR" \
-       && npx expo run:ios --device --configuration Release --no-bundler \
+       && npx expo run:ios --device "$device_arg" --configuration Release --no-bundler \
        >>"${LOG_DIR}/watch.log" 2>&1 ); then
     printf '%s [watch] macOS: build + cài THÀNH CÔNG\n' \
       "$(date '+%Y-%m-%d %H:%M:%S')" >>"${LOG_DIR}/watch.log"
@@ -698,6 +742,7 @@ Biến môi trường:
   HEALTHCHECK=0    không bật healthcheck khi start
   WATCH_INTERVAL   chu kỳ kiểm tra GitHub, giây (mặc định 60)
   WATCH_BRANCH     nhánh theo dõi (mặc định main)
+  IOS_DEVICE       iPhone để cài (tên hoặc UDID); trống = tự phát hiện
 
 Service: ${SERVICE_NAME}.service
 Log:     ${LOG_DIR}/expo.log

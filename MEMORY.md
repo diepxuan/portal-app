@@ -136,6 +136,11 @@ Tunnel connection has been closed. This is often related to intermittent
 connection problems with the tunnel service.
 ```
 
+`expo run:ios --device` **KHÔNG có giá trị sẽ hiện prompt chọn thiết bị** → treo
+vòng lặp watch vì không ai bấm. Phải truyền cụ thể `--device "<UDID>"`.
+`dev.sh watch` tự phát hiện qua `xcrun xctrace list devices`, hoặc dùng biến
+`IOS_DEVICE` để chỉ định tay.
+
 `Restart=on-failure` KHÔNG cứu được vì process không chết — tunnel đứt bên
 trong process. Đã thêm healthcheck systemd timer (`dev.sh healthcheck`) kiểm
 tra tunnel mỗi 60s và restart khi không trả 2xx.
