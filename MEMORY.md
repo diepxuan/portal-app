@@ -177,7 +177,7 @@ Sai hoàn toàn: Sếp cần một **app thật cài trên iPhone**, không ph�
 | Máy | `./dev.sh start` |
 |---|---|
 | Linux | systemd service Metro + tunnel → mở qua **Expo Go** |
-| macOS | watch GitHub → pull → `expo run:ios --configuration Release` → **cài iPhone** |
+| macOS | **build Release → cài iPhone → xong mới watch** GitHub. Build fail thì KHÔNG vào watch |
 
 Hệ quả: macOS không cần service manager nào (không systemd, không launchd).
 `start` chạy watch ở foreground, Ctrl-C để dừng. `restart` = build lại app.
