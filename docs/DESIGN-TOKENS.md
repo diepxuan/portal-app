@@ -79,6 +79,12 @@ export const spacing = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 } as cons
 5. **Tiếng Việt** là ngôn ngữ hiển thị duy nhất.
 6. **Safe area**: dùng `react-native-safe-area-context` cho mọi screen.
 
+> **Spec UI chi tiết cho agent web:** xem `docs/UI-STYLE.md` — chép chính xác
+> style đang chạy trên app (kích thước, màu, khoảng cách, trạng thái) kèm class
+> Tailwind tương đương. App là chuẩn, web làm theo để hai bên nhìn giống nhau.
+
+---
+
 ## 6. Màn hình nào thuộc app, màn nào để web
 
 | Loại | App | Web |

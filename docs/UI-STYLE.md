@@ -1,0 +1,465 @@
+# UI-STYLE.md — Chuẩn giao diện mobile, để web làm theo
+
+> **App là chuẩn, web theo app.** File này chép chính xác style đang chạy trong
+> `portal-app` (React Native) để agent web dựng sidebar/màn hình trên Portal
+> giống hệt khi nhìn trên mobile.
+>
+> Cập nhật: 2026-12-07 · Nguồn: `src/tokens/`, `src/app/menu.tsx`,
+> `src/app/company.tsx`, `src/app/year.tsx`, `src/components/`
+>
+> Base CSS framework của Portal: **Tailwind**. Mọi giá trị dưới đây đều map
+> 1-1 sang class Tailwind — cột "Tailwind" ghi class tương đương.
+
+---
+
+## 0. Quy tắc gốc
+
+1. **Giá trị số của app là số thật** (`fontSize: 14` = 14px). Chép nguyên, không
+   quy đổi sang rem.
+2. **Grid 4px.** Cấm giá trị lẻ như 5px, 7px, 13px. App chỉ dùng 4/8/12/16/24/32.
+3. **Tối đa 2 weight trong một màn hình:** 400 và 600. Không dùng 700.
+4. **Không hover trên mobile** → app dùng `pressed`. Web phải có **cả hai**:
+   `hover:` cho chuột và `active:` cho chạm.
+5. **Bo góc 8px hoặc 12px.** Không dùng `rounded-full` cho khối, chỉ cho badge.
+6. **Không đổ bóng nặng.** App không dùng shadow nào — chỉ dùng viền 1px
+   `colors.border`.
+
+---
+
+## 1. Token màu
+
+| Token app | Hex | Tailwind | Dùng cho |
+|---|---|---|---|
+| `primary` | `#2563EB` | `blue-600` | Action chính, link, focus ring |
+| `primaryHover` | `#1D4ED8` | `blue-700` | Hover/pressed của primary |
+| `tertiary` | `#0EA5E9` | `sky-500` | Nhấn nhẹ, breadcrumb |
+| `neutral` | `#F9FAFB` | `gray-50` | **Nền trang** |
+| `surface` | `#FFFFFF` | `white` | Nền card/hàng/bảng |
+| `onSurface` | `#1F2937` | `gray-800` | **Chữ chính** |
+| `secondary` | `#6B7280` | `gray-500` | Chữ phụ, metadata, placeholder |
+| `border` | `#E5E7EB` | `gray-200` | **Viền 1px** mọi khối |
+| `error` | `#DC2626` | `red-600` | Lỗi, chữ cảnh báo |
+| `success` | `#16A34A` | `green-600` | Badge hoàn thành |
+| `warning` | `#CA8A04` | `yellow-600` | Menu đang tắt, cảnh báo |
+| `info` | `#4F46E5` | `indigo-600` | Banner success |
+| `selectedBg` | `#EFF6FF` | `blue-50` | Nền hàng/mục **đang chọn** |
+| `selectedBadgeBg` | `#DBEAFE` | `blue-100` | Nền badge "Đang chọn" |
+| `selectedText` | `#1E40AF` | `blue-800` | Chữ badge / ô năm đang chọn |
+| `selectedBorder` | `#3B82F6` | `blue-500` | Viền ô đang chọn |
+
+Nền trang luôn `gray-50`, khối nội dung luôn `white`. **Không dùng `bg-gray-100`**
+cho nền trang trong app — app dùng `gray-50`.
+
+---
+
+## 2. Typography
+
+| Token app | Size | Tailwind | Weight | Dùng |
+|---|---|---|---|---|
+| `fontSize.xs` | **12px** | `text-xs` | 400 hoặc 500 | Caption, label nhỏ, badge, ghi chú |
+| `fontSize.sm` | **14px** | `text-sm` | 400 hoặc 500 | Nội dung chính, tên menu, ô input |
+| `fontSize.lg` | **18px** | `text-lg` | 600 | Tiêu đề modal |
+| `fontSize.xl` | **20px** | `text-xl` | 600 | Tiêu đề màn hình con (Chọn đơn vị) |
+| `fontSize['2xl']` | **24px** | `text-2xl` | 600 | Tiêu đề màn hình chính |
+
+Weight: `normal` 400 · `medium` 500 · `semibold` 600. **Cấm 700.**
+
+Mono (`font-mono`) cho: mã menu, mã công ty, route.
+
+---
+
+## 3. Spacing & radius
+
+| Token app | px | Tailwind |
+|---|---|---|
+| `spacing.xs` | **4** | `p-1` / `gap-1` |
+| `spacing.sm` | **8** | `p-2` / `gap-2` |
+| `spacing.md` | **12** | `p-3` / `gap-3` |
+| `spacing.lg` | **16** | `p-4` / `gap-4` |
+| `spacing.xl` | **24** | `p-6` / `gap-6` |
+| `spacing.xxl` | **32** | `p-8` / `gap-8` |
+| `radius.md` | **8** | `rounded-lg` |
+| `radius.lg` | **12** | `rounded-xl` |
+
+---
+
+## 4. Màn hình Menu — spec chi tiết
+
+Đây là màn hình quan trọng nhất, agent web dựng lại sidebar từ spec này.
+
+### 4.1. Khung màn hình
+
+```
+Nền toàn màn hình : gray-50
+Padding ngang      : 16px (p-4)
+Padding trên       : 16px
+```
+
+### 4.2. Header
+
+```html
+<header class="px-4 pt-4">
+  <h1 class="text-2xl font-semibold text-gray-800">Menu</h1>
+  <p class="text-xs text-gray-500 mt-1">357/661 menu đang bật · 495 đã map</p>
+</header>
+```
+
+| Thành phần | Spec |
+|---|---|
+| Tiêu đề | 24px / 600 / `gray-800` |
+| Dòng phụ | 12px / 400 / `gray-500`, cách trên 4px |
+
+Dòng phụ lấy từ `meta` của API: `{active}/{total} menu đang bật · {mapped} đã map`.
+
+### 4.3. Ô tìm kiếm
+
+```html
+<div class="px-4 py-3">
+  <input
+    class="w-full rounded-lg border border-gray-200 bg-white px-3 py-3 text-sm
+           text-gray-800 placeholder:text-gray-500
+           focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+    placeholder="Tìm theo mã hoặc tên menu"
+  />
+</div>
+```
+
+| Thuộc tính | Giá trị |
+|---|---|
+| Bo góc | 8px (`rounded-lg`) |
+| Viền | 1px `gray-200` |
+| Padding | 12px ngang, 12px dọc |
+| Chữ | 14px `gray-800` |
+| Placeholder | `gray-500` |
+| Focus | viền `blue-500` + ring 1px |
+
+### 4.4. Dòng menu (mỗi node)
+
+Cấu trúc app: **một hàng** gồm tên (bấm được) + meta (số con, chevron).
+
+```html
+<div class="flex items-start justify-between gap-2 border-b border-gray-200
+            bg-white px-3 py-3 pr-3 hover:bg-blue-50 active:bg-blue-50">
+  <!-- vùng tên: bấm để xem chi tiết -->
+  <button class="flex-1 text-left py-0.5">
+    <span class="text-sm text-gray-800">Tổng hợp</span>
+  </button>
+
+  <!-- vùng meta -->
+  <div class="flex items-center gap-2">
+    <span class="text-xs text-gray-500">9</span>
+    <button class="px-1 text-lg leading-none text-gray-500">›</button>
+  </div>
+</div>
+```
+
+| Thuộc tính | Giá trị |
+|---|---|
+| Viền dưới | **1px `gray-200`** (mỗi hàng, không có viền trên) |
+| Nền | `white` |
+| Padding | dọc 12px, phải 12px, trái = `12 + depth × 16` px |
+| Khoảng cách tên↔meta | 8px |
+| Hover / pressed | `bg-blue-50` |
+| Tên node gốc (depth 0) | 600 weight, còn lại 400 |
+| Số menu con | 12px `gray-500` |
+| Chevron | 18px `gray-500`; node không có màn hình dùng `gray-200` |
+
+**Thụt lề theo cấp:** app dùng `paddingLeft: 12 + depth * 16` px.
+
+| depth | padding-left |
+|---|---|
+| 0 | 12px |
+| 1 | 28px |
+| 2 | 44px |
+
+Dữ liệu thật: 9 node depth 0 → 44 node depth 1 → 308 node depth 2.
+
+### 4.5. Trạng thái đặc biệt của dòng
+
+| Trạng thái | Class thêm | Ghi chú |
+|---|---|---|
+| Menu đang tắt (`is_active=false`) | `opacity-55` | **Cả hàng** mờ 55%. Kèm dòng chữ "Đang tắt" 12px `yellow-600` |
+| Lá chưa có màn hình (`portal=null`, không con) | — | Kèm dòng chữ "Chưa có màn hình" 12px `gray-500` |
+
+```html
+<!-- hàng menu đang tắt -->
+<div class="... opacity-55">
+  <span class="text-sm text-gray-800">Báo cáo cũ</span>
+  <span class="block text-xs text-yellow-600">Đang tắt</span>
+</div>
+```
+
+**Quan trọng:** app **hiện cả menu `active=0`**, không ẩn — giống web. Trước đây
+app lọc `active=1` nên thiếu 304 menu so với web; đã sửa cho khớp.
+
+### 4.6. Trạng thái màn hình
+
+| Trạng thái | Hiển thị |
+|---|---|
+| Đang tải | Giữa màn hình, spinner `blue-600` + chữ "Đang tải menu…" 14px `gray-500` |
+| Lỗi | Giữa màn hình, chữ 14px `red-600` căn giữa + nút "Thử lại" |
+| Rỗng | Giữa màn hình, "Không có menu phù hợp." 14px `gray-500` |
+
+Nút "Thử lại":
+```html
+<button class="rounded-lg border border-blue-600 px-4 py-2 text-sm font-medium text-blue-600">
+  Thử lại
+</button>
+```
+
+### 4.7. Modal chi tiết menu
+
+App mở **bottom sheet** khi bấm tên menu.
+
+```html
+<div class="fixed inset-0 bg-gray-900/45 flex items-end">
+  <div class="w-full max-h-[80%] rounded-t-xl bg-white pb-8">
+    <header class="flex items-start gap-3 border-b border-gray-200 px-4 pt-4 pb-3">
+      <h2 class="flex-1 text-lg font-semibold text-gray-800">Kho hàng</h2>
+      <button class="rounded-lg bg-gray-50 px-3 py-1 text-sm font-medium text-blue-600">
+        Đóng
+      </button>
+    </header>
+    <div class="px-4 pt-3 space-y-3">
+      <!-- mỗi dòng: label trên, giá trị dưới -->
+      <div>
+        <p class="text-xs text-gray-500">Mã menu</p>
+        <p class="text-sm text-gray-800 font-mono">14.90.14</p>
+      </div>
+      ...
+    </div>
+  </div>
+</div>
+```
+
+| Thuộc tính | Giá trị |
+|---|---|
+| Backdrop | `rgba(17,24,39,0.45)` → `bg-gray-900/45` |
+| Sheet | Nền `white`, bo trên 12px, cao tối đa **80%**, padding đáy 32px |
+| Tiêu đề | 18px / 600 / `gray-800` |
+| Nút Đóng | Nền `gray-50`, bo 8px, chữ 14px/500 `blue-600` |
+| Mỗi dòng | label 12px `gray-500` phía trên, giá trị 14px `gray-800` phía dưới, cách 2px |
+| Dòng mono | `font-mono` cho mã menu, route |
+| Giá trị mờ | 14px `gray-500` (khi "Chưa có") |
+
+Các dòng trong modal:
+
+| Label | Lấy từ API | Mono? |
+|---|---|---|
+| Mã menu | `menuid` | ✅ |
+| Trạng thái | `is_active` → "Đang bật"/"Đang tắt" | — |
+| Loại | `portal.type` → nhãn tiếng Việt | — |
+| Nhóm | `is_group` → "Có"/"Không" | — |
+| Màn hình Portal | `portal` có/không → "Đã có"/"Chưa có" | — |
+| Route | `portal.route` | ✅ |
+| Nhãn Portal | `portal.label` | — |
+| Số menu con | `children.length` | — |
+
+Nhãn `portal.type`:
+
+| Giá trị | Nhãn |
+|---|---|
+| `dictionary` | Danh mục |
+| `voucher` | Chứng từ |
+| `report` | Báo cáo |
+| `custom` | Xử lý |
+| `utility` | Tiện ích |
+
+Ghi chú cuối modal khi `portal=null`:
+
+```html
+<div class="mt-2 rounded-lg border border-gray-200 bg-gray-50 p-3">
+  <p class="text-xs text-gray-500 leading-relaxed">
+    Menu này chưa có màn hình trên Portal — chỉ là metadata từ SimbaERP,
+    chưa được port sang giao diện web.
+  </p>
+</div>
+```
+
+---
+
+## 5. Màn hình chọn đơn vị — spec
+
+Bảng 3 cột, hàng đang chọn có badge.
+
+```html
+<div class="rounded-xl border border-gray-200 bg-white overflow-hidden">
+  <!-- header bảng -->
+  <div class="flex gap-2 border-b border-gray-200 bg-gray-50 px-3 py-3">
+    <span class="w-16 text-xs font-medium uppercase tracking-wide text-gray-500">Mã</span>
+    <span class="flex-1 text-xs font-medium uppercase tracking-wide text-gray-500">Tên đơn vị</span>
+    <span class="w-[92px] text-right text-xs font-medium uppercase tracking-wide text-gray-500">Trạng thái</span>
+  </div>
+
+  <!-- hàng đang chọn -->
+  <div class="flex items-center gap-2 border-b border-gray-200 bg-blue-50 px-3 py-3">
+    <span class="w-16 font-mono text-sm text-gray-800">001</span>
+    <span class="flex-1 text-sm text-gray-800">Công ty A</span>
+    <span class="w-[92px] text-right">
+      <span class="inline-block rounded-lg bg-blue-100 px-2 py-[3px] text-xs font-medium text-blue-800">
+        Đang chọn
+      </span>
+    </span>
+  </div>
+
+  <!-- hàng chưa chọn -->
+  <div class="flex items-center gap-2 border-b border-gray-200 bg-white px-3 py-3 hover:bg-gray-50">
+    <span class="w-16 font-mono text-sm text-gray-800">002</span>
+    <span class="flex-1 text-sm text-gray-800">Công ty B</span>
+    <span class="w-[92px] text-right text-xs font-medium text-blue-600">Chọn</span>
+  </div>
+</div>
+```
+
+| Thành phần | Spec |
+|---|---|
+| Header bảng | nền `gray-50`, padding 12px, chữ 12px/500 **uppercase**, `tracking-wide` 0.5, `gray-500` |
+| Cột Mã | rộng **64px**, `font-mono` 14px |
+| Cột Tên | `flex-1`, 14px |
+| Cột Trạng thái | rộng **92px**, căn phải |
+| Hàng đang chọn | nền `blue-50` |
+| Hàng hover | `gray-50` |
+| Badge "Đang chọn" | nền `blue-100`, chữ `blue-800` 12px/500, bo 8px, padding 8px ngang × 3px dọc |
+| Chữ "Chọn" | 12px/500 `blue-600` |
+| Khung bảng | bo 12px, viền 1px `gray-200`, `overflow-hidden` |
+
+Trạng thái rỗng: khung `white`, viền `gray-200`, bo 12px, padding 24px, chữ
+"Không có đơn vị được phân quyền." 14px `gray-500` căn giữa.
+
+---
+
+## 6. Màn hình chọn năm — spec
+
+Lưới 2 cột, mỗi ô là chip.
+
+```html
+<div class="flex flex-wrap gap-3">
+  <!-- ô đang chọn -->
+  <button class="basis-[47%] grow rounded-lg border border-blue-500 bg-blue-50 py-3
+                 text-center text-sm font-medium text-blue-800">2026</button>
+
+  <!-- ô thường -->
+  <button class="basis-[47%] grow rounded-lg border border-gray-200 bg-white py-3
+                 text-center text-sm font-medium text-gray-800 hover:bg-gray-50">2025</button>
+</div>
+```
+
+| Thuộc tính | Giá trị |
+|---|---|
+| Lưới | `flex-wrap`, gap **12px**, mỗi ô `flex-basis: 47%` + `flex-grow: 1` |
+| Ô thường | viền 1px `gray-200`, nền `white`, bo 8px, padding dọc 12px |
+| Ô đang chọn | viền **1px `blue-500`**, nền `blue-50`, chữ `blue-800` |
+| Chữ | 14px / 500 |
+| Hover | `gray-50` |
+
+Banner lỗi: nền `#FEE2E2` (`red-100`), viền 1px `red-600`, bo 8px, padding 12px,
+chữ 14px `red-600`.
+
+---
+
+## 7. Component dùng chung
+
+### 7.1. Ô nhập liệu (`TextField`)
+
+```html
+<label class="block">
+  <span class="text-sm font-medium text-gray-800">Email</span>
+  <input class="mt-1 w-full min-h-[44px] rounded-lg border border-gray-200 bg-white
+                px-3 py-3 text-sm text-gray-800 placeholder:text-gray-500
+                focus:border-blue-500 focus:ring-1 focus:ring-blue-500" />
+  <!-- khi lỗi: viền red-600 + dòng chữ lỗi -->
+  <span class="mt-1 block text-xs text-red-600">Vui lòng nhập email.</span>
+</label>
+```
+
+| Thuộc tính | Giá trị |
+|---|---|
+| Label | 14px / **500** / `gray-800`, cách input 4px |
+| Input | viền 1px `gray-200`, bo 8px, padding 12px, chữ 14px, **cao tối thiểu 44px** |
+| Lỗi | viền `red-600`; chữ lỗi 12px `red-600` cách 4px |
+
+**Chiều cao 44px là bắt buộc** — vùng chạm tối thiểu trên mobile.
+
+### 7.2. Nút chính (`PrimaryButton`)
+
+```html
+<button class="min-h-[48px] rounded-lg bg-blue-600 px-4 py-3
+               text-sm font-semibold text-white
+               hover:bg-blue-700 active:bg-blue-700 disabled:opacity-50">
+  Đăng nhập
+</button>
+```
+
+| Thuộc tính | Giá trị |
+|---|---|
+| Nền | `blue-600`, hover/pressed `blue-700` |
+| Chữ | 14px / **600** / trắng |
+| Bo góc | 8px |
+| Cao tối thiểu | **48px** |
+| Disabled | `opacity-50` |
+
+---
+
+## 8. Bảng đối chiếu Tailwind ↔ app
+
+Khi agent web cần dựng lại một khối của app:
+
+| App (RN) | Tailwind |
+|---|---|
+| `backgroundColor: colors.neutral` | `bg-gray-50` |
+| `backgroundColor: colors.surface` | `bg-white` |
+| `borderWidth: 1, borderColor: colors.border` | `border border-gray-200` |
+| `borderBottomWidth: 1` | `border-b border-gray-200` |
+| `borderRadius: 8` | `rounded-lg` |
+| `borderRadius: 12` | `rounded-xl` |
+| `paddingHorizontal: 16` | `px-4` |
+| `paddingVertical: 12` | `py-3` |
+| `gap: 8` | `gap-2` |
+| `flexDirection: 'row'` | `flex` |
+| `fontSize: 14, fontWeight: '500'` | `text-sm font-medium` |
+| `fontSize: 24, fontWeight: '600'` | `text-2xl font-semibold` |
+| `fontFamily: 'monospace'` | `font-mono` |
+| `opacity: 0.55` | `opacity-55` |
+| `pressed && { backgroundColor: selectedBg }` | `active:bg-blue-50` |
+| — (mobile không có hover) | `hover:bg-blue-50` |
+
+---
+
+## 9. Những gì KHÔNG được làm
+
+1. **Không dùng `bg-gray-100` cho nền trang** — app dùng `gray-50`.
+2. **Không dùng `font-bold` (700)** — tối đa 600.
+3. **Không dùng `shadow-md` / `shadow-lg`** — app chỉ dùng viền 1px.
+4. **Không dùng `rounded-full`** cho khối lớn — chỉ badge nhỏ.
+5. **Không đặt giá trị lẻ** (5px, 7px, 13px) — grid 4px.
+6. **Không ẩn menu `active=0`** — web hiện, app hiện, phải giống nhau.
+7. **Không tự đổi nhãn tiếng Việt** — chép từ view gốc.
+
+---
+
+## 10. Nguồn dữ liệu — hai bên dùng chung
+
+App và web **phải cùng một API**, không tự dựng dữ liệu riêng.
+
+| Màn hình | API | Query class |
+|---|---|---|
+| Menu | `GET /api/v1/system/menu` | `Queries\System\MenuQuery` |
+| Thống kê menu | `GET /api/v1/system/menu-stats` | `MenuQuery::stats()` |
+| Chọn đơn vị | `GET /api/v1/me` → `data.companies` | `MeController` |
+| Chọn năm | `GET /api/v1/me` → `data.year` | `MeController` |
+
+Web hiện dùng `SimbaErpMenus::getTreeProperty()` → `MenuQuery::flat()`.
+API dùng `MenuController::index()` → `MenuQuery::tree()`.
+**Cùng một `MenuQuery`**, chỉ khác shape (phẳng vs cây).
+
+---
+
+## Liên quan
+
+- `docs/DESIGN-TOKENS.md` — cách port token từ Portal `docs/DESIGN.md`
+- `src/tokens/colors.ts` — nguồn màu
+- `src/tokens/typography.ts` — nguồn cỡ chữ, spacing, radius
+- `src/app/menu.tsx` — màn hình menu (spec §4)
+- `src/app/company.tsx` — màn hình chọn đơn vị (spec §5)
+- `src/app/year.tsx` — màn hình chọn năm (spec §6)
+- `src/components/TextField.tsx`, `PrimaryButton.tsx` — component dùng chung (§7)

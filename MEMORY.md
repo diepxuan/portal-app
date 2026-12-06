@@ -207,6 +207,17 @@ Ba thứ phải sửa, không chỉ thay systemctl:
 `systemctl restart`. Healthcheck (systemd timer) chưa hỗ trợ macOS — báo rõ thay
 vì lỗi khó hiểu.
 
+### 5.0a5. App là chuẩn style, web theo app (2026-12-07)
+
+Sếp yêu cầu: **hai bên giống nhau, kể cả style**. App là chuẩn vì đang chạy thật
+trên iPhone. Đã viết `docs/UI-STYLE.md` để agent web dựng lại y hệt.
+
+Phát hiện khi đối chiếu: app lọc `active=1` nên **thiếu 304 menu** so với web
+(web hiện cả 665 node, menu tắt có chấm đỏ). Đã bỏ lọc — giờ cả hai bên hiện đủ.
+
+**Quy tắc ghi vào docs:** mọi giá trị ghi theo số thật trong code RN (14 = 14px),
+kèm cột Tailwind tương đương. Không quy đổi rem, không ước lượng.
+
 ### 5.0b. `.bashrc` vô dụng với shell non-interactive
 
 Môi trường này chạy `bash -c` (`$-` = `hBc`, không có `i`), nên `~/.bashrc` KHÔNG được
@@ -328,7 +339,7 @@ Tool write yêu cầu đọc file trong cùng turn trước khi overwrite.
 | `/` | `src/app/index.tsx` | dashboard khung + ngữ cảnh |
 | `/company` | `src/app/company.tsx` | `Livewire/System/CompanySelector.php` + view |
 | `/year` | `src/app/year.tsx` | `Livewire/Si/Vch/YearSelector.php` + `InputYearWorked` |
-| `/menu` | `src/app/menu.tsx` | `GET /api/v1/system/menu` + `Queries/System/MenuQuery.php` — bấm vào menu hiện modal chi tiết, KHÔNG mở Portal web |
+| `/menu` | `src/app/menu.tsx` | `GET /api/v1/system/menu` (KHÔNG lọc active — hiện cả 665 node giống web). Bấm tên → modal chi tiết |
 
 Nhãn tiếng Việt chép nguyên từ view gốc. Quy tắc năm: `InputYearWorked::FIRST_YEAR = 2016`,
 `availableYears()` = 2016 → năm hiện tại + 1.
