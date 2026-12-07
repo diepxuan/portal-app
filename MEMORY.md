@@ -262,6 +262,13 @@ app. Báo "THÀNH CÔNG, chỉ không tự mở app (<lý do>)" và trả 0.
 
 Nhận diện 2 lý do hay gặp: `device is locked`, `not been trusted`.
 
+**Nối tiếp:** sau khi build + cài xong mà chưa mở được app, `wait_unlock_and_launch`
+hiện thông báo "MỞ KHOÁ MÀN HÌNH IPHONE" rồi poll `xcrun devicectl device process
+launch --terminate-existing --device <UDID> <bundle>` mỗi 3s, tối đa 5 phút.
+Sếp mở khoá là app tự mở — KHÔNG phải build lại.
+
+Bundle ID đọc từ `app.json` qua `app_bundle_id()`, không hardcode.
+
 ### 5.0b. `.bashrc` vô dụng với shell non-interactive
 
 Môi trường này chạy `bash -c` (`$-` = `hBc`, không có `i`), nên `~/.bashrc` KHÔNG được
