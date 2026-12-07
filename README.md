@@ -60,6 +60,7 @@ assets/           icon, splash, image
 | `docs/PORTAL-REFERENCE.md` | **Bắt buộc** — bản đồ tra cứu nghiệp vụ trong repo Portal |
 | `docs/ARCHITECTURE.md` | Kiến trúc app + API + quan hệ với Portal |
 | `docs/api/` | Tài liệu API của Portal — bind mount, đọc tại chỗ, KHÔNG commit |
+| `docs/UI-STYLE.md` | **Spec UI chuẩn** — app là chuẩn, web làm theo (kèm Tailwind) |
 | `docs/DESIGN-TOKENS.md` | Đồng bộ giao diện với Portal |
 | `docs/WORKFLOW.md` | Git flow, verify, quy trình task |
 | `MEMORY.md` | Quyết định đã chốt, trạng thái, backlog |

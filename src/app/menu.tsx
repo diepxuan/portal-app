@@ -4,10 +4,9 @@
  * Nguồn dữ liệu: `GET /api/v1/system/menu?active=1` → `MenuQuery::tree()`.
  * Cấu trúc thật (kiểm chứng 2026-11-29): 9 nhóm gốc → 44 nhóm con → 308 màn hình.
  *
- * Quy ước hiển thị lấy từ Portal:
- * - Menu `is_active = false` hiển thị mờ + ghi chú (web dùng chấm đỏ,
- *   PROJECT_CONVENTIONS §10). App giữ thông tin thay vì ẩn hẳn, vì user cần
- *   biết menu tồn tại nhưng đang tắt trên SimbaERP.
+ * Quy ước hiển thị lấy từ Portal — HIỆN CẢ menu `active = 0` giống sidebar web
+ * (`SimbaErpMenus::getTreeProperty()` dùng `flat()` không lọc active).
+ * Menu tắt hiển thị mờ + ghi "Đang tắt" (web dùng chấm đỏ, PROJECT_CONVENTIONS §10).
  * - `portal = null` = shell metadata, chưa port sang Portal → modal ghi rõ
  *   "Chưa có màn hình" để user không tưởng là lỗi.
  *
@@ -100,7 +99,7 @@ export default function MenuScreen() {
 
       try {
         const [menu, menuStats] = await Promise.all([
-          fetchMenu(token, { onlyActive: true, search: keyword }),
+          fetchMenu(token, { search: keyword }),
           fetchMenuStats(token),
         ]);
 
@@ -132,7 +131,7 @@ export default function MenuScreen() {
 
       try {
         const [menu, menuStats] = await Promise.all([
-          fetchMenu(token, { onlyActive: true }),
+          fetchMenu(token),
           fetchMenuStats(token),
         ]);
 
