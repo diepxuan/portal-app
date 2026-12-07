@@ -488,8 +488,22 @@ detect_iphone_udid() {
 }
 
 # macOS: pull code mới nhất, build Release, cài lên iPhone.
+# Đánh dấu mốc log để chỉ đọc phần của lần build này.
+log_mark() {
+  if [ -f "${LOG_DIR}/watch.log" ]; then
+    wc -l <"${LOG_DIR}/watch.log" | tr -d ' '
+  else
+    printf '0'
+  fi
+}
+
+# Đọc phần log ghi SAU mốc $1.
+log_since() {
+  tail -n "+$(( $1 + 1 ))" "${LOG_DIR}/watch.log" 2>/dev/null
+}
+
 watch_build_macos() {
-  local stamp device_arg
+  local stamp device_arg mark
   stamp="$(date '+%Y-%m-%d %H:%M:%S')"
 
   # Xác định thiết bị — tránh prompt treo vòng lặp watch.
@@ -508,18 +522,49 @@ watch_build_macos() {
   printf '%s [watch] macOS: bắt đầu build Release cho %s\n' "$stamp" "$device_arg" \
     >>"${LOG_DIR}/watch.log"
 
+  mark="$(log_mark)"
+  local exit_code=0
+
   # --no-bundler: Release đã embed JS, không cần Metro.
   # --device "$device_arg": truyền giá trị cụ thể để KHÔNG hiện prompt chọn máy.
-  if ( cd "$PROJECT_DIR" \
-       && npx expo run:ios --device "$device_arg" --configuration Release --no-bundler \
-       >>"${LOG_DIR}/watch.log" 2>&1 ); then
+  ( cd "$PROJECT_DIR" \
+    && npx expo run:ios --device "$device_arg" --configuration Release --no-bundler \
+    >>"${LOG_DIR}/watch.log" 2>&1 ) || exit_code=$?
+
+  local section
+  section="$(log_since "$mark")"
+
+  if printf '%s' "$section" | grep -q 'Build Succeeded'; then
+    # `expo run:ios` làm 3 bước: build → cài → MỞ app.
+    # Thấy "Build Succeeded" nghĩa là build xong. Nếu exit code khác 0 thì lỗi
+    # nằm ở bước sau — thường là bước MỞ app, KHÔNG phải build hỏng.
+    #
+    # Ca thường gặp nhất: iPhone đang KHOÁ màn hình →
+    #   "Cannot launch portalapp on iPhone because the device is locked."
+    # CLI chỉ hỏi "Unlock to continue" khi có TTY; watch không có TTY nên throw
+    # ngay. App ĐÃ CÀI lên máy, chỉ không tự mở được → không tính là thất bại.
+    if [ "$exit_code" -ne 0 ]; then
+      local reason='không rõ'
+      if printf '%s' "$section" | grep -qi 'device is locked'; then
+        reason='iPhone đang khoá màn hình'
+      elif printf '%s' "$section" | grep -qi 'not been trusted\|Untrusted Developer'; then
+        reason='chưa tin cậy developer trên iPhone'
+      fi
+
+      printf '%s [watch] macOS: build + cài THÀNH CÔNG, chỉ không tự mở app (%s)\n' \
+        "$(date '+%Y-%m-%d %H:%M:%S')" "$reason" >>"${LOG_DIR}/watch.log"
+      printf '  %s%s%s\n' "$C_WARN" \
+        "Build + cài XONG. Không tự mở app được vì ${reason} — mở tay trên máy." "$C_END"
+      return 0
+    fi
+
     printf '%s [watch] macOS: build + cài THÀNH CÔNG\n' \
       "$(date '+%Y-%m-%d %H:%M:%S')" >>"${LOG_DIR}/watch.log"
     return 0
   fi
 
-  printf '%s [watch] macOS: build THẤT BẠI — xem log\n' \
-    "$(date '+%Y-%m-%d %H:%M:%S')" >>"${LOG_DIR}/watch.log"
+  printf '%s [watch] macOS: build THẤT BẠI (exit=%s) — xem log\n' \
+    "$(date '+%Y-%m-%d %H:%M:%S')" "$exit_code" >>"${LOG_DIR}/watch.log"
   return 1
 }
 

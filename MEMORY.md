@@ -238,6 +238,30 @@ icon app mới cần nền đục.
 `ios.icon` (icon composer) ưu tiên hơn `icon.png` trên iOS 26+ — phải thay cả
 hai, không chỉ thay `icon.png`.
 
+### 5.0a7. `expo run:ios` fail ở bước MỞ app, không phải build (2026-12-07)
+
+Log thật của Sếp:
+
+```
+› Build Succeeded          ← build OK
+✔ Complete 100%            ← cài xong
+✖ Complete 100%
+CommandError: Cannot launch portalapp on iPhone because the device is locked.
+[watch] macOS: build THẤT BẠI   ← BÁO SAI
+```
+
+`expo run:ios` làm 3 bước: **build → cài → mở app**. Bước thứ 3 fail vì iPhone
+khoá màn hình, nhưng app **đã cài xong**. Watch báo thất bại là sai.
+
+CLI chỉ hỏi "Unlock to continue" khi có TTY (`devicectl.js:387`); watch không có
+TTY nên throw ngay.
+
+**Cách sửa:** đọc phần log của lần build hiện tại (mốc `log_mark`), nếu có
+`Build Succeeded` mà exit code khác 0 → build + cài đã xong, chỉ không tự mở
+app. Báo "THÀNH CÔNG, chỉ không tự mở app (<lý do>)" và trả 0.
+
+Nhận diện 2 lý do hay gặp: `device is locked`, `not been trusted`.
+
 ### 5.0b. `.bashrc` vô dụng với shell non-interactive
 
 Môi trường này chạy `bash -c` (`$-` = `hBc`, không có `i`), nên `~/.bashrc` KHÔNG được
