@@ -448,7 +448,6 @@ phải `blue-600` của Portal UI. Không tự đổi màu logo.
 | `assets/images/android-icon-foreground.png` | 1024×1024 | trong suốt | logo, rộng 620/1024 |
 | `assets/images/android-icon-monochrome.png` | 1024×1024 | trong suốt, logo **trắng** | logo `#FFFFFF` |
 | `assets/images/android-icon-background.png` | 512×512 | trắng đục | — |
-| `assets/expo.icon/Assets/diepxuan-logo.svg` | SVG | — | logo gốc (iOS 26 icon composer) |
 
 ### Quy tắc bắt buộc khi dựng lại asset
 
@@ -459,6 +458,10 @@ phải `blue-600` của Portal UI. Không tự đổi màu logo.
 4. **Monochrome Android dùng logo trắng** `#FFFFFF`, không dùng `#A83C12`.
 5. **Nền splash và adaptive icon: `#FFFFFF`**, không phải `#208AEF` (màu Expo
    mặc định) — đã đổi cho khớp nhận diện Diepxuan.
+6. **KHÔNG dùng `ios.icon` (Icon Composer `.icon`).** Định dạng đó chỉ Xcode 26+
+   đọc được. Nếu Sếp dùng Xcode cũ hơn, iOS **không đổi icon** dù build thành
+   công — app vẫn hiện icon cũ. Dùng `icon` ở cấp cao nhất (`icon.png`) để Expo
+   sinh `AppIcon.appiconset` chuẩn, tương thích mọi Xcode. Đây là lỗi đã gặp.
 
 ### Web cần làm gì
 

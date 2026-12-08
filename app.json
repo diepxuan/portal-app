@@ -8,7 +8,6 @@
     "scheme": "portalapp",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "icon": "./assets/expo.icon",
       "bundleIdentifier": "com.diepxuan.portalapp"
     },
     "android": {
