@@ -12,6 +12,7 @@ import { Redirect, router } from 'expo-router';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { MenuButton } from '@/components/MenuButton';
 import { PrimaryButton } from '@/components/PrimaryButton';
 import { useAuth } from '@/hooks/useAuth';
 import { colors, fontSize, fontWeight, radius, spacing } from '@/tokens';
@@ -38,6 +39,8 @@ export default function HomeScreen() {
   return (
     <SafeAreaView style={styles.safe}>
       <ScrollView contentContainerStyle={styles.content}>
+        <MenuButton />
+
         <View style={styles.header}>
           <Text style={styles.eyebrow}>Diepxuan</Text>
           <Text style={styles.title}>Xin chào, {user.name}</Text>

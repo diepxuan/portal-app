@@ -275,6 +275,25 @@ Sếp mở khoá là app tự mở — KHÔNG phải build lại.
 
 Bundle ID đọc từ `app.json` qua `app_bundle_id()`, không hardcode.
 
+### 5.0a8. Drawer: hai bẫy khi dựng (2026-12-08)
+
+**Bẫy 1: `Drawer` KHÔNG export từ `expo-router`.** Import đúng là
+`from 'expo-router/drawer'`. Import sai → TypeScript báo
+`Module '"expo-router"' has no exported member 'Drawer'`.
+
+**Bẫy 2: phải bọc `GestureHandlerRootView`.** Thiếu nó drawer vẫn hiển thị,
+nút "Menu" vẫn mở được, nhưng **vuốt KHÔNG ăn trên native** — web không cần
+nên test trên web không phát hiện được.
+
+`drawerType: 'front'` (đè lên màn hình, không đẩy nội dung), `swipeEdgeWidth: 40`.
+
+### 5.0a9. Prettier làm hỏng convention nháy (2026-12-08)
+
+Repo dùng **nháy đơn** cho code, **nháy kép** cho JSX attribute. Không có
+`.prettierrc` nên `npx prettier` mặc định đổi TẤT CẢ sang nháy kép → diff loạn
+cả file, và tệ hơn: JSX attribute thành `name='index'` (sai cú pháp JSX thông
+thường). Đừng chạy prettier trần; nếu chạy phải có config trước.
+
 ### 5.0b. `.bashrc` vô dụng với shell non-interactive
 
 Môi trường này chạy `bash -c` (`$-` = `hBc`, không có `i`), nên `~/.bashrc` KHÔNG được

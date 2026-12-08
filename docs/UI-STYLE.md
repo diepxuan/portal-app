@@ -83,6 +83,53 @@ Mono (`font-mono`) cho: mã menu, mã công ty, route.
 
 ---
 
+## 3b. Ngăn kéo menu (drawer) — cử chỉ và kích thước
+
+**Cử chỉ (mobile):**
+
+| Thao tác | Kết quả |
+|---|---|
+| Vuốt từ **mép trái** sang phải | Mở ngăn kéo menu |
+| Vuốt sang **trái** khi đang mở | Đóng, về màn hình chính |
+| Bấm ra ngoài ngăn kéo | Đóng |
+| Bấm nút **Menu** ở header | Mở (dự phòng cho người không quen vuốt) |
+
+Vùng nhận cử chỉ: **40px** tính từ mép trái (`swipeEdgeWidth: 40`) — đủ rộng để
+vuốt dễ, đủ hẹp để không cản cuộn danh sách.
+
+**Kích thước ngăn kéo:**
+
+| Thuộc tính | Giá trị |
+|---|---|
+| Chiều rộng | `86%` màn hình, tối đa **360px** |
+| Nền | `white` (`colors.surface`) |
+| Kiểu trượt | `front` — đè lên màn hình chính, không đẩy nội dung sang ngang |
+| Backdrop | `rgba(17, 24, 39, 0.45)` → `bg-gray-900/45` |
+
+**Header ngăn kéo:**
+
+```html
+<div class="flex items-center justify-between border-b border-gray-200 px-4 pt-4 pb-2">
+  <h2 class="text-xl font-semibold text-gray-800">Menu</h2>
+  <button class="rounded-lg bg-gray-50 px-3 py-1 text-sm font-medium text-blue-600">Đóng</button>
+</div>
+```
+
+| Thành phần | Spec |
+|---|---|
+| Tiêu đề | 20px / 600 / `gray-800` |
+| Nút Đóng | nền `gray-50`, bo 8px, chữ 14px/500 `blue-600` |
+| Viền dưới | 1px `gray-200` |
+
+**Nội dung:** cây menu dạng `drawer` — bỏ tiêu đề lớn "Menu" + dòng thống kê của
+bản toàn màn hình, **giữ ô tìm kiếm** (665 menu, không cuộn tay tìm được). Dòng
+thống kê chuyển xuống dưới ô tìm kiếm, cỡ 12px `gray-500`.
+
+**Trên web:** ngăn kéo hoạt động bằng click, không có cử chỉ vuốt. Web phải có
+nút mở menu ở header — không dựa vào vuốt.
+
+---
+
 ## 4. Màn hình Menu — spec chi tiết
 
 Đây là màn hình quan trọng nhất, agent web dựng lại sidebar từ spec này.
