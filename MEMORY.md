@@ -235,8 +235,14 @@ icon app mới cần nền đục.
 
 `public/favicon.ico` của Portal là **file rỗng 0 byte** — cần agent web sinh lại.
 
-`ios.icon` (icon composer) ưu tiên hơn `icon.png` trên iOS 26+ — phải thay cả
-hai, không chỉ thay `icon.png`.
+**`ios.icon` (Icon Composer `.icon`) — KHÔNG dùng.** Định dạng `.icon` chỉ
+Xcode 26+ đọc được. Với Xcode cũ hơn, prebuild **bỏ qua `icon.png` hoàn toàn**,
+sinh `ASSETCATALOG_COMPILER_APPICON_NAME = expo` nhưng không có
+`AppIcon.appiconset` → iOS **không đổi icon**, app vẫn hiện icon Expo cũ dù
+build thành công. Đã xoá `assets/expo.icon/` + `ios.icon`, dùng `icon` cấp cao
+nhất → Expo sinh `AppIcon.appiconset` chuẩn, tương thích mọi Xcode.
+
+Đây là lỗi thật Sếp gặp: "logo trên app vẫn là logo cũ".
 
 ### 5.0b. `.bashrc` vô dụng với shell non-interactive
 
