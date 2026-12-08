@@ -616,20 +616,43 @@ watch_build_macos() {
     # CLI chỉ hỏi "Unlock to continue" khi có TTY; watch không có TTY nên throw
     # ngay. App ĐÃ CÀI lên máy, chỉ không tự mở được → không tính là thất bại.
     if [ "$exit_code" -ne 0 ]; then
-      local reason='không rõ'
+      # Ba nguyên nhân khác nhau, cách xử lý khác nhau. Phải phân biệt đúng:
+      #   locked          -> chờ Sếp mở khoá, poll launch lại được
+      #   untrusted       -> Sếp phải vào Cài đặt tin cậy; poll vô ích
+      #   signature khác  -> cần xem log, không tự đoán
       if printf '%s' "$section" | grep -qi 'device is locked'; then
-        reason='iPhone đang khoá màn hình'
-      elif printf '%s' "$section" | grep -qi 'not been trusted\|Untrusted Developer'; then
-        reason='chưa tin cậy developer trên iPhone'
+        printf '%s [watch] macOS: build + cài THÀNH CÔNG, chỉ chưa mở app (máy khoá)\n' \
+          "$(date '+%Y-%m-%d %H:%M:%S')" >>"${LOG_DIR}/watch.log"
+        printf '  %s%s%s\n' "$C_WARN" \
+          "Build + cài XONG. Chưa mở app được vì iPhone đang KHOÁ màn hình." "$C_END"
+
+        # Chờ Sếp mở khoá rồi tự mở app — KHÔNG build lại (đã cài xong rồi).
+        wait_unlock_and_launch "$device_arg" "$(app_bundle_id)"
+        return 0
       fi
 
-      printf '%s [watch] macOS: build + cài THÀNH CÔNG, chưa mở được app (%s)\n' \
-        "$(date '+%Y-%m-%d %H:%M:%S')" "$reason" >>"${LOG_DIR}/watch.log"
-      printf '  %s%s%s\n' "$C_WARN" \
-        "Build + cài XONG. Chưa mở app được vì ${reason}." "$C_END"
+      if printf '%s' "$section" \
+         | grep -qi 'profile has not been explicitly trusted\|not been trusted\|Untrusted Developer\|invalid code signature'; then
+        printf '%s [watch] macOS: build + cài THÀNH CÔNG, cần TIN CẬY developer trên iPhone\n' \
+          "$(date '+%Y-%m-%d %H:%M:%S')" >>"${LOG_DIR}/watch.log"
+        printf '  %s%s%s\n' "$C_WARN" \
+          "Build + cài XONG. iOS CHẶN mở app vì developer chưa được tin cậy." "$C_END"
+        printf '\n'
+        printf '  %s\n' "Làm trên iPhone (một lần duy nhất):"
+        printf '  %s\n' "  1. Cài đặt → Cài đặt chung → VPN & Quản lý thiết bị"
+        printf '  %s\n' "  2. Chọn Apple ID của Sếp (Apple Development: ...)"
+        printf '  %s\n' "  3. Bấm Tin cậy → Tin cậy"
+        printf '  %s\n' "  4. Mở lại app portalapp trên màn hình chính"
+        printf '\n'
+        printf '  %s\n' "App ĐÃ CÀI sẵn trên máy — không cần build lại."
+        return 0
+      fi
 
-      # Chờ Sếp mở khoá rồi tự mở app — KHÔNG build lại (đã cài xong rồi).
-      wait_unlock_and_launch "$device_arg" "$(app_bundle_id)"
+      # Không nhận diện được — vẫn coi là lỗi thật, không đoán bừa.
+      printf '%s [watch] macOS: build + cài XONG nhưng launch lỗi KHÔNG rõ nguyên nhân\n' \
+        "$(date '+%Y-%m-%d %H:%M:%S')" >>"${LOG_DIR}/watch.log"
+      printf '  %s%s%s\n' "$C_WARN" \
+        "Build + cài XONG nhưng mở app lỗi. Xem: tail -50 ${LOG_DIR}/watch.log" "$C_END"
       return 0
     fi
 
