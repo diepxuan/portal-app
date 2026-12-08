@@ -244,6 +244,37 @@ nhất → Expo sinh `AppIcon.appiconset` chuẩn, tương thích mọi Xcode.
 
 Đây là lỗi thật Sếp gặp: "logo trên app vẫn là logo cũ".
 
+### 5.0a7. `expo run:ios` fail ở bước MỞ app, không phải build (2026-12-07)
+
+Log thật của Sếp:
+
+```
+› Build Succeeded          ← build OK
+✔ Complete 100%            ← cài xong
+✖ Complete 100%
+CommandError: Cannot launch portalapp on iPhone because the device is locked.
+[watch] macOS: build THẤT BẠI   ← BÁO SAI
+```
+
+`expo run:ios` làm 3 bước: **build → cài → mở app**. Bước thứ 3 fail vì iPhone
+khoá màn hình, nhưng app **đã cài xong**. Watch báo thất bại là sai.
+
+CLI chỉ hỏi "Unlock to continue" khi có TTY (`devicectl.js:387`); watch không có
+TTY nên throw ngay.
+
+**Cách sửa:** đọc phần log của lần build hiện tại (mốc `log_mark`), nếu có
+`Build Succeeded` mà exit code khác 0 → build + cài đã xong, chỉ không tự mở
+app. Báo "THÀNH CÔNG, chỉ không tự mở app (<lý do>)" và trả 0.
+
+Nhận diện 2 lý do hay gặp: `device is locked`, `not been trusted`.
+
+**Nối tiếp:** sau khi build + cài xong mà chưa mở được app, `wait_unlock_and_launch`
+hiện thông báo "MỞ KHOÁ MÀN HÌNH IPHONE" rồi poll `xcrun devicectl device process
+launch --terminate-existing --device <UDID> <bundle>` mỗi 3s, tối đa 5 phút.
+Sếp mở khoá là app tự mở — KHÔNG phải build lại.
+
+Bundle ID đọc từ `app.json` qua `app_bundle_id()`, không hardcode.
+
 ### 5.0b. `.bashrc` vô dụng với shell non-interactive
 
 Môi trường này chạy `bash -c` (`$-` = `hBc`, không có `i`), nên `~/.bashrc` KHÔNG được
