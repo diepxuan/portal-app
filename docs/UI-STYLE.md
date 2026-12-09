@@ -128,6 +128,40 @@ thống kê chuyển xuống dưới ô tìm kiếm, cỡ 12px `gray-500`.
 **Trên web:** ngăn kéo hoạt động bằng click, không có cử chỉ vuốt. Web phải có
 nút mở menu ở header — không dựa vào vuốt.
 
+### 3c. Điều hướng back — hai lớp
+
+Kiến trúc: **Stack bọc ngoài, Drawer nằm trong** (`app/_layout.tsx` → `app/(drawer)/_layout.tsx`).
+
+| Lớp | Cử chỉ mép trái | Dùng khi |
+|---|---|---|
+| **Stack** (ngoài) | Vuốt trái → **back** màn trước | Ở màn con: `/company`, `/year` |
+| **Drawer** (trong) | `swipeEdgeWidth: 20` → mở menu | Ở màn gốc: `/`, `/menu` |
+
+**Vì sao `swipeEdgeWidth` của Drawer chỉ 20px:** Stack và Drawer dùng cùng cử chỉ
+mép trái. Để Drawer chiếm 20px, Stack giữ phần còn lại → ở màn con vuốt là back,
+không mở nhầm menu.
+
+**Mọi màn con phải có nút back hiển thị.** Cử chỉ vuốt là chuẩn iOS nhưng không
+phải ai cũng biết, và trên máy to một tay khó vuốt hết mép màn hình.
+
+```html
+<button class="flex items-center gap-1 min-h-[44px] self-start rounded-lg
+               border border-gray-200 bg-white px-3 py-2">
+  <span class="text-xl leading-tight text-gray-800">‹</span>
+  <span class="text-sm font-medium text-gray-800">Quay lại</span>
+</button>
+```
+
+| Thuộc tính | Giá trị |
+|---|---|
+| Vùng chạm | tối thiểu **44px** |
+| Viền | 1px `gray-200`, bo 8px, nền `white` |
+| Icon | `‹` 20px `gray-800` |
+| Chữ | 14px / 500 / `gray-800` |
+| Hover/pressed | `gray-50` |
+
+**Không có nút back ở** `/login` — chưa đăng nhập thì không có gì để quay về.
+
 ---
 
 ## 4. Màn hình Menu — spec chi tiết

@@ -19,6 +19,7 @@ import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { BackButton } from '@/components/BackButton';
 import { useAuth } from '@/hooks/useAuth';
 import { colors, fontSize, fontWeight, radius, spacing } from '@/tokens';
 
@@ -59,6 +60,8 @@ export default function YearScreen() {
   return (
     <SafeAreaView style={styles.safe}>
       <ScrollView contentContainerStyle={styles.content}>
+        <BackButton />
+
         <View style={styles.header}>
           <Text style={styles.title}>Chọn năm làm việc</Text>
           <Text style={styles.subtitle}>SiChangeFY · menu 90.30.02</Text>
