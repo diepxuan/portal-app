@@ -30,6 +30,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { OtpInput } from '@/components/OtpInput';
 import { PrimaryButton } from '@/components/PrimaryButton';
 import { TextField } from '@/components/TextField';
 import { useAuth } from '@/hooks/useAuth';
@@ -116,7 +117,12 @@ export default function TwoFactorScreen() {
     return `${m}:${String(s).padStart(2, '0')}`;
   }
 
-  async function handleSubmit() {
+  /**
+   * @param codeOverride Mã truyền thẳng vào — dùng khi `OtpInput` gọi `onComplete`.
+   *   Lý do: `onComplete` chạy NGAY sau `onChangeText`, state `code` chưa cập
+   *   nhật (setState là async) → đọc `code` sẽ ra chuỗi cũ, thiếu 1 số.
+   */
+  async function handleSubmit(codeOverride?: string) {
     clearError();
 
     if (useRecovery) {
@@ -130,7 +136,7 @@ export default function TwoFactorScreen() {
       return;
     }
 
-    const value = code.replace(/\s+/g, '');
+    const value = (codeOverride ?? code).replace(/\s+/g, '');
     if (!value) {
       setFieldError('Vui lòng nhập mã 6 số.');
       return;
@@ -196,32 +202,35 @@ export default function TwoFactorScreen() {
                 autoCapitalize="none"
                 autoCorrect={false}
                 returnKeyType="go"
-                onSubmitEditing={handleSubmit}
+                onSubmitEditing={() => handleSubmit()}
                 editable={!signingIn && !expired}
               />
             ) : (
-              <TextField
-                ref={inputRef}
-                label="Mã xác thực"
-                value={code}
-                onChangeText={(text) => {
-                  setCode(text);
-                  if (fieldError) {
-                    setFieldError(null);
-                  }
-                }}
-                errorText={fieldError ?? undefined}
-                placeholder="123456"
-                keyboardType="number-pad"
-                // TOTP có thể chứa số 0 đứng đầu — không dùng secureTextEntry
-                // để người dùng đối chiếu được với app authenticator.
-                maxLength={7}
-                autoComplete="one-time-code"
-                textContentType="oneTimeCode"
-                returnKeyType="go"
-                onSubmitEditing={handleSubmit}
-                editable={!signingIn && !expired}
-              />
+              <View style={styles.otpBlock}>
+                <Text style={styles.otpLabel}>Mã xác thực</Text>
+
+                <OtpInput
+                  ref={inputRef}
+                  value={code}
+                  onChangeText={(text) => {
+                    setCode(text);
+                    if (fieldError) {
+                      setFieldError(null);
+                    }
+                  }}
+                  // Nhập đủ 6 số là xác thực luôn — iOS autofill gõ cả 6 số trong
+                  // một lần nên không cần bấm thêm.
+                  onComplete={(filled) => {
+                    // Truyền `filled` thay vì để handleSubmit đọc state — state
+                    // chưa kịp cập nhật tại thời điểm này.
+                    void handleSubmit(filled);
+                  }}
+                  editable={!signingIn && !expired}
+                  hasError={Boolean(fieldError) || Boolean(error)}
+                />
+
+                {fieldError ? <Text style={styles.otpError}>{fieldError}</Text> : null}
+              </View>
             )}
 
             <PrimaryButton
@@ -320,6 +329,18 @@ const styles = StyleSheet.create({
   },
   bannerText: { fontSize: fontSize.sm, color: colors.error, lineHeight: 20 },
   form: { gap: spacing.md },
+  // Khối OTP căn giữa toàn bộ
+  otpBlock: { alignItems: 'center', gap: spacing.sm },
+  otpLabel: {
+    fontSize: fontSize.sm,
+    fontWeight: fontWeight.medium,
+    color: colors.onSurface,
+  },
+  otpError: {
+    fontSize: fontSize.xs,
+    color: colors.error,
+    textAlign: 'center',
+  },
   switchLink: { paddingVertical: spacing.sm, alignItems: 'center' },
   switchPressed: { opacity: 0.55 },
   switchText: {
