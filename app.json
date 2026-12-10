@@ -6,9 +6,10 @@
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "portalapp",
-    "userInterfaceStyle": "automatic",
+    "userInterfaceStyle": "light",
     "ios": {
-      "bundleIdentifier": "com.diepxuan.portalapp"
+      "bundleIdentifier": "com.diepxuan.portalapp",
+      "userInterfaceStyle": "light"
     },
     "android": {
       "adaptiveIcon": {
@@ -18,7 +19,8 @@
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "com.diepxuan.portalapp"
+      "package": "com.diepxuan.portalapp",
+      "userInterfaceStyle": "light"
     },
     "web": {
       "output": "server",
