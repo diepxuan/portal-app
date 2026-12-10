@@ -12,10 +12,13 @@ import { colors, fontSize, fontWeight, radius, spacing } from '@/tokens';
  * - Vuốt sang TRÁI khi đang mở → đóng, về màn hình chính.
  * - Bấm ra ngoài hoặc nút 'Đóng' cũng đóng.
  *
- * VÌ SAO `swipeEdgeWidth` NHỎ (20px) Ở ĐÂY:
- * Stack ở ngoài cũng dùng cử chỉ mép trái để back. Nếu drawer chiếm vùng mép
- * rộng, Sếp ở màn con sẽ mở menu thay vì back. Để 20px — vẫn vuốt mở được,
- * nhưng nhường ưu tiên cho Stack. Nút 'Menu' ở header là đường chính.
+ * VÌ SAO `swipeEdgeWidth` LÀ 40px:
+ * ĐÃ BỎ nút 'Menu' ở header theo yêu cầu Sếp — vuốt là cách DUY NHẤT để mở
+ * ngăn kéo. Nên vùng nhận cử chỉ phải đủ rộng (40px) mới dùng được một tay.
+ *
+ * Đánh đổi: Stack ở ngoài cũng dùng cử chỉ mép trái để back. Ở màn con
+ * (`/company`, `/year`), drawer KHÔNG hoạt động (chỉ có ở `(drawer)` group),
+ * nên 40px không tranh chấp với back. Đó là lý do tăng được.
  *
  * `drawerType: 'front'` — trượt đè lên màn hình chính, không đẩy nội dung.
  */
@@ -27,7 +30,7 @@ export default function DrawerLayout() {
         drawerType: 'front',
         drawerPosition: 'left',
         swipeEnabled: true,
-        swipeEdgeWidth: 20,
+        swipeEdgeWidth: 40,
         drawerStyle: styles.drawer,
         overlayColor: 'rgba(17, 24, 39, 0.45)',
       }}

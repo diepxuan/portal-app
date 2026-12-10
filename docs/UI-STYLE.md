@@ -102,6 +102,32 @@ sóng mạng pin đều không thấy được"*.
 **Quy tắc:** app nền sáng thì status bar phải `dark` **cố định**, không để `auto`.
 Nếu sau này làm dark mode thật, phải có token dark trước rồi mới đổi sang `auto`.
 
+### BẮT BUỘC: khai báo qua config plugin, không chỉ set runtime
+
+`<StatusBar style="dark" />` **KHÔNG ĐỦ** trên iOS. App dùng scene-based life
+cycle (`SceneDelegate`), nên `UIStatusBarStyle` phải có trong `Info.plist`.
+
+**Phải thêm plugin vào `app.json`:**
+
+```json
+"plugins": [
+  ["expo-status-bar", { "style": "dark" }]
+]
+```
+
+Plugin này ghi `UIStatusBarStyle = UIStatusBarStyleDarkContent` vào Info.plist.
+
+**Kiểm chứng bằng prebuild:**
+
+```bash
+npx expo prebuild -p ios --clean
+python3 -c "import plistlib; print(plistlib.load(open('ios/portalapp/Info.plist','rb'))['UIStatusBarStyle'])"
+# Kỳ vọng: UIStatusBarStyleDarkContent
+# Nếu là UIStatusBarStyleDefault → fix CHƯA ăn
+```
+
+Android: plugin ghi `android:windowLightStatusBar = true` (chữ tối).
+
 ---
 
 ## 3b. Ngăn kéo menu (drawer) — cử chỉ và kích thước
