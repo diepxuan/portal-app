@@ -515,6 +515,68 @@ chữ 14px `red-600`.
 
 ---
 
+## 6b. Màn hình xác thực hai yếu tố (2FA)
+
+Chỉ hiện khi `POST /api/v1/auth/token` trả `two_factor_required`. Mật khẩu đã
+đúng nhưng **chưa có token** — phải gửi mã 6 số (TOTP) hoặc recovery code.
+
+Nguồn: `docs/api/AUTH.md` §2.2b, `TwoFactorController.php`.
+
+**Quy tắc lấy từ Portal, không tự chế:**
+
+| Thông số | Giá trị |
+|---|---|
+| Challenge sống | **5 phút** (`TwoFactorChallenge::TTL_MINUTES`) |
+| Sai tối đa | **5 lần** → 429 |
+| Recovery code | dùng **1 lần** |
+| Mã TOTP | **6 số**, đổi mỗi 30 giây |
+
+**Bố cục:**
+
+```html
+<!-- Đồng hồ đếm ngược — challenge chỉ sống 5 phút -->
+<div class="rounded-lg border border-gray-200 bg-white px-3 py-2">
+  <p class="text-center text-sm text-gray-500">Còn 4:32 để nhập mã</p>
+</div>
+
+<!-- Hết hạn: đổi sang đỏ -->
+<div class="rounded-lg border border-red-600 bg-red-100 px-3 py-2">
+  <p class="text-center text-sm font-medium text-red-600">
+    Phiên xác thực đã hết hạn — đăng nhập lại.
+  </p>
+</div>
+```
+
+| Thành phần | Spec |
+|---|---|
+| Tiêu đề | 24px / 600 / `gray-800` — "Xác thực hai yếu tố" |
+| Mô tả | 14px / `gray-500`, line-height 20 |
+| Đồng hồ | nền `white`, viền 1px `gray-200`, chữ 14px `gray-500`, căn giữa |
+| Đồng hồ khi hết hạn | nền `red-100`, viền `red-600`, chữ `red-600` / 500 |
+| Banner lỗi | nền `red-100`, viền 1px `red-600`, bo 8px, padding 12px, chữ 14px `red-600` |
+| Ô nhập mã | như §7.1, `keyboardType: number-pad`, `maxLength: 7` |
+| Nút chính | "Xác thực", như §7.2, **disabled khi hết hạn** |
+| Link đổi phương thức | 14px / 500 / `blue-600`, căn giữa |
+| Link quay lại | 14px / `gray-500`, căn giữa |
+
+**Ô nhập mã KHÔNG dùng `secureTextEntry`** — người dùng cần đối chiếu số với app
+authenticator. TOTP có thể bắt đầu bằng số 0.
+
+**Thông báo lỗi lấy NGUYÊN VĂN từ Portal** (đã là tiếng Việt đúng ngữ cảnh):
+
+| HTTP | Thông báo |
+|---|---|
+| 422 | "Mã xác thực không đúng. Còn N lần thử." |
+| 422 | "Phiên xác thực đã hết hạn. Vui lòng đăng nhập lại." |
+| 429 | "Quá nhiều lần thử. Vui lòng đăng nhập lại." |
+
+**KHÔNG có nút back của Stack** ở màn này (`gestureEnabled: false`) — tránh
+thoát giữa chừng làm mất challenge. Chỉ có link "Quay lại đăng nhập" tường minh.
+
+**Bảo mật:** mã và recovery code KHÔNG lưu xuống thiết bị, KHÔNG log.
+
+---
+
 ## 7. Component dùng chung
 
 ### 7.1. Ô nhập liệu (`TextField`)

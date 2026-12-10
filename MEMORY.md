@@ -387,6 +387,37 @@ Chuỗi truyền (đã kiểm từng mắt xích):
 **Bài học lớn:** khi một prop không ăn, phải đọc source thư viện native để biết
 AI đang ghi đè AI — không đoán theo tài liệu. Em mất 3 lần sửa vì đoán.
 
+### 5.0a13. 2FA: token cũ không chết, app cũ phải cập nhật (2026-12-10)
+
+Sếp bật 2FA nhưng app KHÔNG bị logout. Nguyên nhân: 2FA chỉ chặn lúc CẤP TOKEN
+(`AuthController::token()`), không kiểm tra lại ở `auth:sanctum`. Token cấp
+trước đó vẫn sống tới 30 ngày.
+
+**Hệ quả:** đăng xuất rồi vào lại → `POST /auth/token` trả `two_factor_required`
+(không có token) → app cũ lưu `undefined` → hỏng.
+
+**Đã làm màn 2FA:**
+- `src/api/types.ts`: `TwoFactorChallengeResponse`, `SignInResponse` (union có
+  discriminant `two_factor_required`), type guard `isTwoFactorChallenge()`
+- `src/api/auth.ts`: `verifyTwoFactor()`
+- `src/hooks/useAuth.tsx`: `signIn` xử lý 2 nhánh, `submitTwoFactor`,
+  `cancelTwoFactor`, `loadSession()` dùng chung cho cả 2 luồng
+- `src/app/two-factor.tsx`: màn nhập mã, đếm ngược 5 phút, đổi sang recovery code
+
+**Kiểm chứng bằng API THẬT (không chỉ đọc docs):**
+
+| Case | Kết quả thật |
+|---|---|
+| Mã sai | 422 `"Mã xác thực không đúng. Còn 3 lần thử."` |
+| Mã đúng (TOTP sinh từ `two_factor_secret`) | 200 + token + `two_factor_confirmed: true` |
+| Challenge không tồn tại | 422 `"Phiên xác thực đã hết hạn..."` |
+
+**Bài học:** `Date.now()` trong thân render bị lint `react-hooks/purity` chặn —
+phải đưa vào `useEffect`/callback.
+
+**ĐỪNG chạy `php artisan api:revoke-tokens`** cho tới khi Sếp xác nhận màn 2FA
+chạy được trên iPhone — thu hồi trước sẽ khoá Sếp ra ngoài.
+
 ### 5.0b. `.bashrc` vô dụng với shell non-interactive
 
 Môi trường này chạy `bash -c` (`$-` = `hBc`, không có `i`), nên `~/.bashrc` KHÔNG được
