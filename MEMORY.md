@@ -418,6 +418,34 @@ phải đưa vào `useEffect`/callback.
 **ĐỪNG chạy `php artisan api:revoke-tokens`** cho tới khi Sếp xác nhận màn 2FA
 chạy được trên iPhone — thu hồi trước sẽ khoá Sếp ra ngoài.
 
+### 5.0a14. OTP 6 ô: 1 input ẩn, KHÔNG phải 6 input (2026-12-10)
+
+Sếp yêu cầu 6 ô vuông liên tục, căn giữa, và hỏi vì sao iOS không autofill mã.
+
+**Kiến trúc đúng:** 1 `TextInput` trong suốt (`opacity: 0`, `fontSize: 1`,
+`caretHidden`) phủ lên 6 ô chỉ-để-hiển-thị (`components/OtpInput.tsx`).
+
+Vì sao không 6 `TextInput`: autofill gõ **cả 6 số một lần vào một field**; tách
+6 field thì chỉ ô đầu được điền. `oneTimeCode` cũng chỉ đúng trên 1 field.
+
+**Bẫy đã sửa:** `onComplete` chạy cùng tick với `onChangeText` → state `code`
+chưa cập nhật → đọc state ra chuỗi cũ thiếu số. Phải **truyền mã trực tiếp**
+vào `handleSubmit(codeOverride)`, không đọc state.
+
+### 5.0a15. iOS autofill TOTP — giới hạn Apple, không phải lỗi app
+
+| Nguồn | Autofill được? |
+|---|---|
+| SMS có mã OTP | ✅ qua `textContentType="oneTimeCode"` |
+| Passwords lưu mã 2FA cho domain | ❌ cần `associatedDomains` + AASA + Apple Dev |
+| App authenticator (Google Auth, Authy) | ❌ **Apple không mở API** — mọi app đều vậy |
+
+Hiện `app.json` KHÔNG có `ios.associatedDomains`, Portal KHÔNG host
+`.well-known/apple-app-site-association` → Passwords không gợi ý.
+
+**Đừng hứa với Sếp là "sửa được"** cho app authenticator — đó là giới hạn nền
+tảng, không phải bug.
+
 ### 5.0b. `.bashrc` vô dụng với shell non-interactive
 
 Môi trường này chạy `bash -c` (`$-` = `hBc`, không có `i`), nên `~/.bashrc` KHÔNG được

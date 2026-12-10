@@ -559,8 +559,85 @@ Nguồn: `docs/api/AUTH.md` §2.2b, `TwoFactorController.php`.
 | Link đổi phương thức | 14px / 500 / `blue-600`, căn giữa |
 | Link quay lại | 14px / `gray-500`, căn giữa |
 
+**Ô nhập mã: 6 ô vuông căn giữa, MỘT input ẩn phía sau**
+
+```
+┌───┐ ┌───┐ ┌───┐ ┌───┐ ┌───┐ ┌───┐
+│ 5 │ │ 6 │ │ 8 │ │ 1 │ │ 9 │ │ 8 │
+└───┘ └───┘ └───┘ └───┘ └───┘ └───┘
+```
+
+| Thuộc tính | Giá trị |
+|---|---|
+| Ô | **48×56px**, bo 8px, viền 1px `gray-200`, nền `white` |
+| Khoảng cách giữa ô | **8px** |
+| Số trong ô | 20px / **600** / `gray-800` |
+| Ô đã có số | nền `gray-50` |
+| Ô đang chờ nhập | viền **2px `blue-500`** |
+| Ô lỗi | viền `red-600` |
+| Cả cụm | `justify-content: center` — căn giữa ngang |
+
+**KIẾN TRÚC: 1 `TextInput` trong suốt phủ lên 6 ô hiển thị.**
+
+```tsx
+<View style={row}>  {/* 6 ô chỉ để HIỂN THỊ */}
+  {cells.map(...)}
+</View>
+<TextInput
+  style={{ position: 'absolute', opacity: 0, fontSize: 1 }}
+  keyboardType="number-pad"
+  textContentType="oneTimeCode"
+  autoComplete="one-time-code"
+  maxLength={6}
+  caretHidden
+/>
+```
+
+**Vì sao KHÔNG dùng 6 `TextInput` riêng:**
+
+| Vấn đề | Hệ quả |
+|---|---|
+| Autofill gõ cả 6 số trong một lần vào **một** field | Tách 6 field → chỉ ô đầu được điền, 5 ô sau rỗng |
+| `oneTimeCode` chỉ hoạt động đúng trên 1 field | Tách → iOS không nhận diện được là mã OTP |
+| Xoá lùi, dán mã, chọn tất cả | 6 field phải tự viết logic chuyển ô, dễ lỗi |
+
+Đây là cách Google, Facebook, Shopee… làm trên iOS.
+
 **Ô nhập mã KHÔNG dùng `secureTextEntry`** — người dùng cần đối chiếu số với app
 authenticator. TOTP có thể bắt đầu bằng số 0.
+
+**Tự xác thực khi đủ 6 số** — iOS autofill gõ cả 6 số trong một lần nên không
+cần bấm thêm. Lưu ý: `onChangeText` và `onComplete` chạy trong cùng một tick,
+state chưa cập nhật → phải **truyền mã trực tiếp** vào hàm xử lý, không đọc state.
+
+### Giới hạn của iOS với autofill TOTP
+
+`textContentType="oneTimeCode"` cho iOS gợi ý mã từ **SMS** và từ **Passwords**
+(khi user đã lưu mã 2FA trong app Passwords).
+
+Để Passwords hiện gợi ý, iOS cần biết app liên kết với domain nào — cần
+`associatedDomains` + file `apple-app-site-association` trên server:
+
+```json
+"ios": { "associatedDomains": ["webcredentials:portal.diepxuan.io.vn"] }
+```
+
+**Hiện app CHƯA có** (xem `app.json`). Vì vậy:
+
+| Nguồn gợi ý | Trạng thái hiện tại |
+|---|---|
+| SMS có mã OTP | ✅ hoạt động (`oneTimeCode`) |
+| Passwords lưu mã 2FA cho domain | ❌ cần `associatedDomains` + AASA |
+| App authenticator (Google Authenticator…) | ❌ iOS **không** đọc được — đây là giới hạn của Apple, mọi app đều vậy |
+
+**Quan trọng:** TOTP từ app authenticator **không thể** autofill trên bất kỳ app
+iOS nào. Apple không mở API đó. Chỉ SMS và Passwords (đã lưu) mới gợi ý được.
+
+Muốn có gợi ý từ Passwords, cần làm thêm trên Portal:
+
+1. Thêm `associatedDomains` vào `app.json`
+2. Portal host `/.well-known/apple-app-site-association` với `webcredentials`
+3. Entitlement `com.apple.developer.associated-domains` — cần Apple Developer Program
 
 **Thông báo lỗi lấy NGUYÊN VĂN từ Portal** (đã là tiếng Việt đúng ngữ cảnh):
 
