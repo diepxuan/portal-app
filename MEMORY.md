@@ -337,6 +337,28 @@ mode → chữ SÁNG. App lại dùng nền sáng cố định → trắng trên
 Verify: `expo prebuild` → Info.plist có `UIUserInterfaceStyle: Light`. Đã xoá
 `ios/` sau khi kiểm.
 
+**BỔ SUNG (cùng ngày): fix trên KHÔNG ĐỦ.** Sếp báo "vẫn chưa được". Nguyên
+nhân: app dùng **scene-based life cycle** (`SceneDelegate`), nên
+`<StatusBar style>` set runtime KHÔNG ghi vào Info.plist.
+
+Phải thêm config plugin:
+
+```json
+"plugins": [["expo-status-bar", { "style": "dark" }]]
+```
+
+Kết quả prebuild — bằng chứng khác biệt rõ:
+
+| Cấu hình | `UIStatusBarStyle` trong Info.plist |
+|---|---|
+| Chỉ `<StatusBar style="dark">` | `UIStatusBarStyleDefault` ← KHÔNG ĂN |
+| Thêm plugin `expo-status-bar` | `UIStatusBarStyleDarkContent` ← ĐÚNG |
+
+Android: plugin ghi `android:windowLightStatusBar = true`.
+
+**Bài học:** với scene-based iOS, mọi thứ liên quan status bar / interface
+style phải đi qua config plugin, không tin vào component runtime.
+
 ### 5.0b. `.bashrc` vô dụng với shell non-interactive
 
 Môi trường này chạy `bash -c` (`$-` = `hBc`, không có `i`), nên `~/.bashrc` KHÔNG được
