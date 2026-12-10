@@ -59,6 +59,12 @@ export default function RootLayout() {
             <Stack.Screen name="company" />
             <Stack.Screen name="year" />
             <Stack.Screen name="login" />
+            {/*
+              Bước 2 đăng nhập khi tài khoản bật 2FA. Màn này KHÔNG có nút back
+              của Stack — người dùng phải chọn "Quay lại đăng nhập" hoặc xác
+              thực xong, tránh thoát giữa chừng làm mất challenge.
+            */}
+            <Stack.Screen name="two-factor" options={{ gestureEnabled: false }} />
           </Stack>
           {/*
             LUÔN 'dark' — chữ status bar màu tối, không phụ thuộc chế độ máy.

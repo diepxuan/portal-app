@@ -14,7 +14,11 @@
  */
 
 import { apiRequest } from './client';
-import type { MeResponse, TokenResponse } from './types';
+import type {
+  MeResponse,
+  SignInResponse,
+  TwoFactorVerifiedResponse,
+} from './types';
 
 /**
  * POST /api/v1/auth/token
@@ -31,14 +35,49 @@ export async function requestToken(input: {
   email: string;
   password: string;
   deviceName: string;
-}): Promise<TokenResponse> {
-  return apiRequest<TokenResponse>('/auth/token', {
+}): Promise<SignInResponse> {
+  // Union: hoặc cấp token luôn, hoặc trả `two_factor_required` + challenge.
+  // Dùng type guard `isTwoFactorChallenge()` ở nơi gọi.
+  return apiRequest<SignInResponse>('/auth/token', {
     method: 'POST',
     body: {
       email: input.email,
       password: input.password,
       device_name: input.deviceName,
     },
+  });
+}
+
+/**
+ * POST /api/v1/auth/two-factor — bước 2 khi user đã bật 2FA.
+ *
+ * Server: `TwoFactorController::verify()`. Nhận ĐÚNG MỘT trong hai field:
+ * - `code`          : mã 6 số từ app authenticator (TOTP)
+ * - `recovery_code` : mã dự phòng, mỗi mã dùng 1 lần
+ *
+ * Lỗi (theo `TwoFactorChallengeException`):
+ * - **422** mã sai còn lượt → "Mã xác thực không đúng. Còn N lần thử."
+ * - **422** challenge hết hạn → "Phiên xác thực đã hết hạn. Vui lòng đăng nhập lại."
+ * - **429** hết 5 lượt → "Quá nhiều lần thử. Vui lòng đăng nhập lại."
+ *
+ * Rate limit route: `throttle:5,1`.
+ */
+export async function verifyTwoFactor(input: {
+  challengeToken: string;
+  code?: string;
+  recoveryCode?: string;
+}): Promise<TwoFactorVerifiedResponse> {
+  // Portal yêu cầu `code` HOẶC `recovery_code` — gửi cả hai sẽ bị validate
+  // `required_without` coi là hợp lệ nhưng controller chỉ đọc một. Gửi đúng
+  // một field cho rõ nghĩa.
+  const body =
+    input.recoveryCode !== undefined
+      ? { challenge_token: input.challengeToken, recovery_code: input.recoveryCode }
+      : { challenge_token: input.challengeToken, code: input.code ?? '' };
+
+  return apiRequest<TwoFactorVerifiedResponse>('/auth/two-factor', {
+    method: 'POST',
+    body,
   });
 }
 

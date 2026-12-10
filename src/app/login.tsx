@@ -12,7 +12,7 @@
  */
 
 import { router } from 'expo-router';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
@@ -30,7 +30,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { colors, fontSize, fontWeight, radius, spacing } from '@/tokens';
 
 export default function LoginScreen() {
-  const { signIn, signingIn, error, clearError } = useAuth();
+  const { signIn, signingIn, error, clearError, twoFactorChallenge } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [emailError, setEmailError] = useState<string | null>(null);
@@ -68,10 +68,25 @@ export default function LoginScreen() {
     }
 
     const ok = await signIn(email, password);
+
     if (ok) {
       router.replace('/');
+      return;
     }
+
+    // Tài khoản bật 2FA: mật khẩu đúng nhưng CHƯA có token.
+    // `signIn` trả false và set `twoFactorChallenge` trong context.
+    // Điều hướng SAU khi context cập nhật — dùng effect bên dưới.
   }
+
+  // Chuyển sang màn 2FA khi context có challenge.
+  // Đặt trong effect thay vì ngay sau `signIn` vì state React cập nhật bất đồng
+  // bộ — đọc `twoFactorChallenge` ngay sau await sẽ thấy giá trị cũ.
+  useEffect(() => {
+    if (twoFactorChallenge) {
+      router.replace('/two-factor');
+    }
+  }, [twoFactorChallenge]);
 
   return (
     <SafeAreaView style={styles.safe}>

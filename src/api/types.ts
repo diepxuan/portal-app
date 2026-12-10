@@ -42,6 +42,66 @@ export interface TokenResponse {
 }
 
 /**
+ * Response của `POST /api/v1/auth/token` khi user ĐÃ BẬT 2FA.
+ *
+ * Cùng endpoint nhưng HTTP **200** và KHÔNG cấp token — đây là bước xác thực
+ * bổ sung, không phải lỗi. Đọc `AuthController::token()`:
+ *
+ * ```php
+ * if (self::requiresTwoFactor($user)) {
+ *     return response()->json([
+ *         'two_factor_required' => true,
+ *         'challenge_token'     => $challenge['token'],
+ *         'expires_at'          => $challenge['expires_at'],
+ *         'ttl'                 => $challenge['ttl'],
+ *         'methods'             => ['totp', 'recovery_code'],
+ *         'message'             => '...',
+ *     ]);
+ * }
+ * ```
+ *
+ * Chỉ dựa vào `two_factor_required` để phân biệt, KHÔNG dựa vào `token` rỗng —
+ * response thành công cũng có thể thiếu field nếu Portal đổi.
+ */
+export interface TwoFactorChallengeResponse {
+  two_factor_required: true;
+  /** Chuỗi 64 ký tự, sống 5 phút, dùng 1 lần */
+  challenge_token: string;
+  /** ISO 8601 — hết hạn sau `ttl` giây */
+  expires_at: string;
+  /** Số giây còn lại (TwoFactorChallenge::TTL_MINUTES * 60 = 300) */
+  ttl: number;
+  /** Phương thức Portal chấp nhận */
+  methods: string[];
+  message?: string;
+}
+
+/**
+ * Response của `POST /api/v1/auth/two-factor` khi xác thực thành công.
+ *
+ * Giống `TokenResponse` nhưng có thêm `two_factor_confirmed` — Portal dùng
+ * chung `AuthController::issueToken()` cho cả hai luồng.
+ */
+export interface TwoFactorVerifiedResponse extends TokenResponse {
+  two_factor_confirmed: boolean;
+}
+
+/**
+ * Kết quả `POST /api/v1/auth/token` — hoặc cấp token luôn, hoặc yêu cầu 2FA.
+ *
+ * Dùng union có discriminant `two_factor_required` để TypeScript ép xử lý
+ * cả hai nhánh, không quên nhánh 2FA.
+ */
+export type SignInResponse = TokenResponse | TwoFactorChallengeResponse;
+
+/** Type guard: response có phải yêu cầu 2FA không. */
+export function isTwoFactorChallenge(
+  response: SignInResponse,
+): response is TwoFactorChallengeResponse {
+  return 'two_factor_required' in response && response.two_factor_required === true;
+}
+
+/**
  * Response của `GET /api/v1/me` — nguồn của context công ty/năm.
  *
  * MeController bọc trong key `data`.

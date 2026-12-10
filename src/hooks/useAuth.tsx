@@ -24,11 +24,11 @@ import {
   type ReactNode,
 } from 'react';
 
-import { fetchMe, requestToken, revokeToken } from '@/api/auth';
+import { fetchMe, requestToken, revokeToken, verifyTwoFactor } from '@/api/auth';
 import { ApiRequestError } from '@/api/client';
 import { setApiContext } from '@/api/context';
 import { deleteItem, getItem, setItem } from '@/api/tokenStorage';
-import type { AuthUser, Company } from '@/api/types';
+import { isTwoFactorChallenge, type AuthUser, type Company } from '@/api/types';
 
 const TOKEN_KEY = 'portal_app_token';
 const COMPANY_KEY = 'portal_app_company_id';
@@ -59,10 +59,30 @@ interface AuthState {
   signingIn: boolean;
   /** Lỗi gần nhất, đã là tiếng Việt */
   error: string | null;
+  /**
+   * Challenge 2FA đang chờ xác thực — null = không ở bước 2FA.
+   *
+   * Có giá trị nghĩa là: mật khẩu đã đúng, nhưng tài khoản bật 2FA nên CHƯA
+   * có token. UI phải hiện màn nhập mã 6 số.
+   */
+  twoFactorChallenge: TwoFactorChallenge | null;
+}
+
+/** Thông tin challenge 2FA đang chờ — đủ để hiện UI và biết khi nào hết hạn. */
+export interface TwoFactorChallenge {
+  challengeToken: string;
+  /** epoch ms — hết hạn lúc nào, để UI đếm ngược */
+  expiresAtMs: number;
+  /** Phương thức Portal chấp nhận: ['totp', 'recovery_code'] */
+  methods: string[];
 }
 
 interface AuthContextValue extends AuthState {
   signIn: (email: string, password: string) => Promise<boolean>;
+  /** Bước 2: gửi mã 6 số (TOTP) hoặc recovery code. Trả true nếu vào được app. */
+  submitTwoFactor: (input: { code?: string; recoveryCode?: string }) => Promise<boolean>;
+  /** Huỷ bước 2FA, quay về màn đăng nhập. */
+  cancelTwoFactor: () => void;
   signOut: () => Promise<void>;
   selectCompany: (company: Company) => Promise<void>;
   setYear: (year: number) => Promise<void>;
@@ -80,6 +100,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [restoring, setRestoring] = useState(true);
   const [signingIn, setSigningIn] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [twoFactorChallenge, setTwoFactorChallenge] =
+    useState<TwoFactorChallenge | null>(null);
 
   // Khôi phục phiên khi mở app.
   useEffect(() => {
@@ -146,43 +168,129 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  const signIn = useCallback(async (email: string, password: string): Promise<boolean> => {
-    setSigningIn(true);
-    setError(null);
+  /**
+   * Nạp context sau khi có token: /me → company + companies + year.
+   *
+   * Tách riêng vì dùng chung cho HAI luồng: đăng nhập thường và đăng nhập qua
+   * 2FA. Không lặp code, không lệch hành vi giữa hai đường.
+   */
+  const loadSession = useCallback(async (token: string): Promise<void> => {
+    // auth/token KHÔNG trả companies — bắt buộc gọi /me.
+    const me = await fetchMe(token);
 
-    try {
-      // Bước 1: lấy token.
-      const issued = await requestToken({
-        email: email.trim(),
-        password,
-        deviceName: DEVICE_NAME,
-      });
+    const companyList = me.data.companies;
+    const activeCompany = me.data.company?.ma_cty ?? companyList[0]?.ma_cty ?? null;
 
-      await setItem(TOKEN_KEY, issued.token);
-
-      // Bước 2: lấy context. auth/token KHÔNG trả companies — bắt buộc gọi /me.
-      const me = await fetchMe(issued.token);
-
-      const companyList = me.data.companies;
-      const activeCompany = me.data.company?.ma_cty ?? companyList[0]?.ma_cty ?? null;
-
-      if (activeCompany) {
-        await setItem(COMPANY_KEY, activeCompany);
-      }
-      await setItem(YEAR_KEY, String(me.data.year));
-
-      setToken(issued.token);
-      setUser(me.data.user);
-      setCompanies(companyList);
-      setCompanyId(activeCompany);
-      setYearState(me.data.year);
-      return true;
-    } catch (signInError) {
-      setError(toVietnameseMessage(signInError));
-      return false;
-    } finally {
-      setSigningIn(false);
+    if (activeCompany) {
+      await setItem(COMPANY_KEY, activeCompany);
     }
+    await setItem(YEAR_KEY, String(me.data.year));
+
+    setToken(token);
+    setUser(me.data.user);
+    setCompanies(companyList);
+    setCompanyId(activeCompany);
+    setYearState(me.data.year);
+  }, []);
+
+  const signIn = useCallback(
+    async (email: string, password: string): Promise<boolean> => {
+      setSigningIn(true);
+      setError(null);
+      setTwoFactorChallenge(null);
+
+      try {
+        const response = await requestToken({
+          email: email.trim(),
+          password,
+          deviceName: DEVICE_NAME,
+        });
+
+        // Tài khoản bật 2FA: CHƯA có token, phải xác thực bước 2.
+        // HTTP 200 nhưng không phải lỗi — UI cần chuyển sang nhập mã.
+        if (isTwoFactorChallenge(response)) {
+          setTwoFactorChallenge({
+            challengeToken: response.challenge_token,
+            // `ttl` là số giây còn lại; dùng nó thay vì parse `expires_at` để
+            // không lệch múi giờ giữa máy và server.
+            expiresAtMs: Date.now() + response.ttl * 1000,
+            methods: response.methods,
+          });
+          return false;
+        }
+
+        await setItem(TOKEN_KEY, response.token);
+        await loadSession(response.token);
+        return true;
+      } catch (signInError) {
+        setError(toVietnameseMessage(signInError));
+        return false;
+      } finally {
+        setSigningIn(false);
+      }
+    },
+    [loadSession],
+  );
+
+  /**
+   * Bước 2 — xác thực 2FA.
+   *
+   * Gửi ĐÚNG MỘT trong `code` / `recoveryCode`. Portal trả 422 khi mã sai
+   * (kèm số lượt còn lại), 429 khi hết lượt, 422 khi challenge hết hạn.
+   */
+  const submitTwoFactor = useCallback(
+    async (input: { code?: string; recoveryCode?: string }): Promise<boolean> => {
+      const challenge = twoFactorChallenge;
+
+      if (!challenge) {
+        setError('Phiên xác thực không còn. Vui lòng đăng nhập lại.');
+        return false;
+      }
+
+      // Chặn trước khi gọi API nếu đã quá hạn — đỡ 1 request chắc chắn 422.
+      if (Date.now() > challenge.expiresAtMs) {
+        setTwoFactorChallenge(null);
+        setError('Phiên xác thực đã hết hạn. Vui lòng đăng nhập lại.');
+        return false;
+      }
+
+      setSigningIn(true);
+      setError(null);
+
+      try {
+        const verified = await verifyTwoFactor({
+          challengeToken: challenge.challengeToken,
+          code: input.code,
+          recoveryCode: input.recoveryCode,
+        });
+
+        await setItem(TOKEN_KEY, verified.token);
+        await loadSession(verified.token);
+        setTwoFactorChallenge(null);
+        return true;
+      } catch (verifyError) {
+        // Portal đã trả message tiếng Việt đúng ngữ cảnh (còn N lượt, hết hạn,
+        // quá nhiều lần) — dùng nguyên văn thay vì tự chế lại.
+        if (verifyError instanceof ApiRequestError) {
+          setError(verifyError.message);
+          // 429 hoặc challenge hết hạn -> không thể thử tiếp, quay về đăng nhập.
+          if (verifyError.status === 429) {
+            setTwoFactorChallenge(null);
+          }
+        } else {
+          setError('Không xác thực được. Kiểm tra kết nối và thử lại.');
+        }
+        return false;
+      } finally {
+        setSigningIn(false);
+      }
+    },
+    [twoFactorChallenge, loadSession],
+  );
+
+  const cancelTwoFactor = useCallback(() => {
+    setTwoFactorChallenge(null);
+    setError(null);
   }, []);
 
   const signOut = useCallback(async () => {
@@ -202,6 +310,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setCompanies([]);
     setCompanyId(null);
     setError(null);
+    // Đăng xuất giữa lúc đang 2FA -> huỷ challenge, không để sót trạng thái.
+    setTwoFactorChallenge(null);
   }, [token]);
 
   const selectCompany = useCallback(
@@ -247,7 +357,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       restoring,
       signingIn,
       error,
+      twoFactorChallenge,
       signIn,
+      submitTwoFactor,
+      cancelTwoFactor,
       signOut,
       selectCompany,
       setYear,
@@ -262,7 +375,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       restoring,
       signingIn,
       error,
+      twoFactorChallenge,
       signIn,
+      submitTwoFactor,
+      cancelTwoFactor,
       signOut,
       selectCompany,
       setYear,
