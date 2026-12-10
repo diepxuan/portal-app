@@ -19,6 +19,7 @@ import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { BackButton } from '@/components/BackButton';
 import { useAuth } from '@/hooks/useAuth';
 import { colors, fontSize, fontWeight, radius, spacing } from '@/tokens';
 
@@ -41,6 +42,8 @@ export default function CompanyScreen() {
   return (
     <SafeAreaView style={styles.safe}>
       <ScrollView contentContainerStyle={styles.content}>
+        <BackButton />
+
         <View style={styles.header}>
           <Text style={styles.title}>Chọn đơn vị</Text>
           <Text style={styles.subtitle}>Menu 90.40.17</Text>

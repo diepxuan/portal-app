@@ -294,6 +294,32 @@ Repo dùng **nháy đơn** cho code, **nháy kép** cho JSX attribute. Không c�
 cả file, và tệ hơn: JSX attribute thành `name='index'` (sai cú pháp JSX thông
 thường). Đừng chạy prettier trần; nếu chạy phải có config trước.
 
+### 5.0a10. Drawer ở root làm mất back — phải Stack bọc ngoài (2026-12-09)
+
+Sếp báo: vào "Chọn đơn vị" **không back lại được**.
+
+Nguyên nhân: PR #22 em đặt `Drawer` làm **root navigator**, thay cho `Stack`.
+Drawer không giữ stack history → `router.back()` không có chỗ quay về, và
+không có nút back nào hiển thị.
+
+**Kiến trúc đúng:**
+
+```
+app/_layout.tsx          -> Stack (gestureEnabled: true, vuốt trái = back)
+app/(drawer)/_layout.tsx -> Drawer (swipeEdgeWidth: 20, vuốt trái = mở menu)
+app/(drawer)/index.tsx   -> màn chính
+app/(drawer)/menu.tsx    -> menu toàn màn hình
+app/company.tsx          -> màn con (có stack history)
+app/year.tsx             -> màn con
+```
+
+`(drawer)` là **group** — không xuất hiện trong URL. `/`, `/menu`, `/company`
+vẫn như cũ, đã verify bằng render thật.
+
+Hai lớp cùng dùng cử chỉ mép trái → Drawer để `swipeEdgeWidth: 20` nhường ưu
+tiên cho Stack. Ngoài ra **mọi màn con phải có nút back hiển thị**
+(`components/BackButton.tsx`) vì không phải ai cũng biết vuốt.
+
 ### 5.0b. `.bashrc` vô dụng với shell non-interactive
 
 Môi trường này chạy `bash -c` (`$-` = `hBc`, không có `i`), nên `~/.bashrc` KHÔNG được
