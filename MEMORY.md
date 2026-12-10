@@ -359,6 +359,34 @@ Android: plugin ghi `android:windowLightStatusBar = true`.
 **Bài học:** với scene-based iOS, mọi thứ liên quan status bar / interface
 style phải đi qua config plugin, không tin vào component runtime.
 
+### 5.0a12. NGUYÊN NHÂN CUỐI CÙNG: react-native-screens ghi đè status bar
+
+Sau 2 lần sửa (Info.plist + config plugin) Sếp vẫn báo "vẫn chưa được".
+Em đọc source `react-native-screens` mới ra thủ phạm thật:
+
+| File | Dòng | Nội dung |
+|---|---|---|
+| `RNSScreen.mm` | 1969 | `preferredStatusBarStyle` trả `statusBarStyleForRNSStatusBarStyle(self.screenView.statusBarStyle)` |
+| `RNSScreenWindowTraits.mm` | 44-47 | `RNSStatusBarStyleAuto` đọc `UITraitCollection.currentTraitCollection` — **trait của MÁY**, không phải Info.plist |
+| `RNSEnums.h` | 50 | `RNSStatusBarStyleAuto` là giá trị MẶC ĐỊNH |
+
+Màn hình của `react-native-screens` nằm **TRÊN** root view controller, nên
+`preferredStatusBarStyle` của nó **THẮNG** mọi cấu hình khác (cả Info.plist và
+`<StatusBar>`).
+
+**Cách sửa ĐÚNG — đặt trong `screenOptions` của Stack:**
+
+```tsx
+<Stack screenOptions={{ statusBarStyle: 'dark' }}>
+```
+
+Chuỗi truyền (đã kiểm từng mắt xích):
+`screenOptions` → `NativeStackView.native.js:280` → `ScreenStackItem` →
+`Screen` (spread props) → `RNSScreen.mm:1315` → native.
+
+**Bài học lớn:** khi một prop không ăn, phải đọc source thư viện native để biết
+AI đang ghi đè AI — không đoán theo tài liệu. Em mất 3 lần sửa vì đoán.
+
 ### 5.0b. `.bashrc` vô dụng với shell non-interactive
 
 Môi trường này chạy `bash -c` (`$-` = `hBc`, không có `i`), nên `~/.bashrc` KHÔNG được

@@ -35,6 +35,24 @@ export default function RootLayout() {
               headerShown: false,
               // Vuốt từ mép trái để back — chuẩn iOS.
               gestureEnabled: true,
+              /*
+                QUAN TRỌNG: statusBarStyle phải đặt Ở ĐÂY, không chỉ ở
+                <StatusBar> hay Info.plist.
+
+                Lý do (đọc source react-native-screens):
+                - RNSScreen.mm:1969 `preferredStatusBarStyle` trả về
+                  `statusBarStyleForRNSStatusBarStyle(self.screenView.statusBarStyle)`
+                - Mặc định là RNSStatusBarStyleAuto (RNSEnums.h:50)
+                - `Auto` đọc UITraitCollection.currentTraitCollection — tức
+                  TRAIT CỦA MÁY, không phải Info.plist
+                - Màn hình của react-native-screens nằm TRÊN root view controller
+                  nên nó THẮNG mọi cấu hình khác
+
+                Hệ quả: máy ở dark mode + Auto -> chữ SÁNG -> trắng trên nền
+                trắng, mất giờ/sóng/pin. Đây là lỗi Sếp gặp mà hai lần sửa
+                trước (Info.plist, <StatusBar>) đều không giải quyết được.
+              */
+              statusBarStyle: 'dark',
             }}
           >
             <Stack.Screen name="(drawer)" />

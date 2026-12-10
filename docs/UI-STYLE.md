@@ -128,6 +128,36 @@ python3 -c "import plistlib; print(plistlib.load(open('ios/portalapp/Info.plist'
 
 Android: plugin ghi `android:windowLightStatusBar = true` (chữ tối).
 
+### NGUYÊN NHÂN CUỐI CÙNG: phải đặt `statusBarStyle` trong `screenOptions`
+
+Info.plist và `<StatusBar>` **vẫn chưa đủ**. `react-native-screens` có
+`preferredStatusBarStyle` riêng, nằm TRÊN root view controller nên **ghi đè**
+mọi cấu hình khác.
+
+`RNSScreenWindowTraits.mm:44-47` — mặc định `Auto` đọc trait của **MÁY**:
+
+```objc
+case RNSStatusBarStyleAuto:
+  return [UITraitCollection.currentTraitCollection userInterfaceStyle] == UIUserInterfaceStyleDark
+      ? UIStatusBarStyleLightContent : UIStatusBarStyleDarkContent;
+```
+
+Máy ở dark mode → chữ SÁNG → trắng trên nền trắng.
+
+**Cách đúng — đặt trong `screenOptions` của Stack:**
+
+```tsx
+<Stack screenOptions={{ statusBarStyle: 'dark' }}>
+```
+
+Ba lớp phải khớp nhau:
+
+| Lớp | Cấu hình |
+|---|---|
+| Info.plist | plugin `expo-status-bar` → `UIStatusBarStyleDarkContent` |
+| Navigation screen | `screenOptions.statusBarStyle: 'dark'` ← **quyết định** |
+| Android | `android:windowLightStatusBar = true` |
+
 ---
 
 ## 3b. Ngăn kéo menu (drawer) — cử chỉ và kích thước
