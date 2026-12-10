@@ -123,24 +123,32 @@ export function OtpInput({
   );
 }
 
-const CELL_SIZE = 48;
+// 46px: 6 ô × 46 + 5 gap × 8 = 316px, vừa cả iPhone SE (375px - 2×24 padding
+// = 327px). Với 48px sẽ tràn 1px trên SE — đã tính và kiểm.
+const CELL_SIZE = 46;
 const CELL_GAP = spacing.sm;
 
 const styles = StyleSheet.create({
   wrapper: {
-    // Căn giữa cả cụm 6 ô.
+    // `width: '100%'` là BẮT BUỘC: thiếu nó Pressable co theo nội dung, cụm ô
+    // không có tham chiếu để căn giữa, và trên màn hẹp sẽ tràn phải.
+    width: '100%',
     alignItems: 'center',
     justifyContent: 'center',
   },
   row: {
     flexDirection: 'row',
-    // Căn giữa theo chiều ngang của khối cha.
     justifyContent: 'center',
     alignItems: 'center',
+    // `gap` thay vì margin: gọn hơn, không cộng dồn ở ô cuối.
     gap: CELL_GAP,
+    // Cho phép co khi màn quá hẹp thay vì tràn ra ngoài.
+    flexShrink: 1,
   },
   cell: {
     width: CELL_SIZE,
+    // Vẫn giữ flexShrink: màn hẹp hơn SE (hiếm) thì ô co lại thay vì tràn.
+    flexShrink: 1,
     height: CELL_SIZE + 8,
     borderWidth: 1,
     borderColor: colors.border,
