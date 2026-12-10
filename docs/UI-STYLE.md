@@ -83,6 +83,27 @@ Mono (`font-mono`) cho: mã menu, mã công ty, route.
 
 ---
 
+## 3a. Status bar và chế độ sáng/tối
+
+**App CHỈ hỗ trợ chế độ SÁNG (light).** Không có token cho dark mode.
+
+| Cấu hình | Giá trị | Vì sao |
+|---|---|---|
+| `app.json` → `userInterfaceStyle` | `light` | App chỉ có token light; khai `automatic` là sai thực tế |
+| `app.json` → `ios.userInterfaceStyle` | `light` | iOS ghi vào Info.plist `UIUserInterfaceStyle: Light` |
+| `app.json` → `android.userInterfaceStyle` | `light` | Android không tự đảo màu |
+| `<StatusBar style>` | `dark` | Chữ status bar **màu tối**, luôn đọc được trên nền sáng |
+
+**Lỗi đã gặp:** để `StatusBar style="auto"` + `userInterfaceStyle: automatic`.
+Khi máy ở **dark mode**, `auto` chọn chữ status bar **màu sáng** → trắng trên nền
+trắng → mất hẳn giờ, sóng, pin, thông báo. Sếp báo *"biểu tượng thời gian sim
+sóng mạng pin đều không thấy được"*.
+
+**Quy tắc:** app nền sáng thì status bar phải `dark` **cố định**, không để `auto`.
+Nếu sau này làm dark mode thật, phải có token dark trước rồi mới đổi sang `auto`.
+
+---
+
 ## 3b. Ngăn kéo menu (drawer) — cử chỉ và kích thước
 
 **Cử chỉ (mobile):**

@@ -320,6 +320,23 @@ Hai lớp cùng dùng cử chỉ mép trái → Drawer để `swipeEdgeWidth: 20
 tiên cho Stack. Ngoài ra **mọi màn con phải có nút back hiển thị**
 (`components/BackButton.tsx`) vì không phải ai cũng biết vuốt.
 
+### 5.0a11. StatusBar 'auto' làm mất giờ/pin trên nền trắng (2026-12-10)
+
+Sếp báo: *"nền trắng và thông tin noti cũng trắng, biểu tượng thời gian sim
+sóng mạng pin đều không thấy được"*.
+
+Nguyên nhân: `StatusBar style="auto"` + `app.json userInterfaceStyle: automatic`.
+`auto` chọn màu chữ status bar **theo chế độ máy** (`types.d.ts:5-8`): máy dark
+mode → chữ SÁNG. App lại dùng nền sáng cố định → trắng trên trắng.
+
+**Sửa hai lớp:**
+1. `<StatusBar style="dark" />` — cố định, không phụ thuộc máy
+2. `app.json`: `userInterfaceStyle: light` (+ `ios`, `android`) vì app KHÔNG có
+   token dark mode. Trước đó để `automatic` là khai sai thực tế.
+
+Verify: `expo prebuild` → Info.plist có `UIUserInterfaceStyle: Light`. Đã xoá
+`ios/` sau khi kiểm.
+
 ### 5.0b. `.bashrc` vô dụng với shell non-interactive
 
 Môi trường này chạy `bash -c` (`$-` = `hBc`, không có `i`), nên `~/.bashrc` KHÔNG được

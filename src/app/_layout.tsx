@@ -42,7 +42,17 @@ export default function RootLayout() {
             <Stack.Screen name="year" />
             <Stack.Screen name="login" />
           </Stack>
-          <StatusBar style="auto" />
+          {/*
+            LUÔN 'dark' — chữ status bar màu tối, không phụ thuộc chế độ máy.
+
+            Vì sao không dùng 'auto': app dùng nền SÁNG cố định (header trắng,
+            nền gray-50). Nếu máy đang DARK MODE, 'auto' chọn chữ màu SÁNG →
+            trắng trên trắng, mất hẳn giờ/sóng/pin. Đây là lỗi Sếp gặp.
+
+            App không hỗ trợ dark mode (chưa có token cho dark), nên cố định
+            'dark' là đúng và nhất quán.
+          */}
+          <StatusBar style="dark" />
         </AuthProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>
