@@ -12,6 +12,7 @@ import { Redirect, router } from 'expo-router';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { MenuTree } from '@/components/menu/MenuTree';
 import { PrimaryButton } from '@/components/PrimaryButton';
 import { useAuth } from '@/hooks/useAuth';
 import { colors, fontSize, fontWeight, radius, spacing } from '@/tokens';
@@ -38,15 +39,13 @@ export default function HomeScreen() {
   return (
     <SafeAreaView style={styles.safe}>
       <ScrollView contentContainerStyle={styles.content}>
+        {/* Header: chỉ tên + email, không có dòng thương hiệu. */}
         <View style={styles.header}>
-          <Text style={styles.eyebrow}>Diepxuan</Text>
-          <Text style={styles.title}>Xin chào, {user.name}</Text>
+          <Text style={styles.title}>{user.name}</Text>
           <Text style={styles.subtitle}>{user.email}</Text>
         </View>
 
         <View style={styles.card}>
-          <Text style={styles.cardTitle}>Ngữ cảnh làm việc</Text>
-
           <Pressable
             accessibilityRole="button"
             onPress={() => router.push('/company')}
@@ -72,34 +71,17 @@ export default function HomeScreen() {
               <Text style={styles.chevron}>›</Text>
             </View>
           </Pressable>
-
-          <Text style={styles.hint}>
-            Hai giá trị này được gửi kèm mọi request qua header X-Company-Id và X-Year.
-          </Text>
         </View>
 
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => router.push('/menu')}
-          style={({ pressed }) => [styles.card, styles.cardAction, pressed && styles.rowPressed]}
-        >
-          <View style={styles.rowRight}>
-            <View style={styles.menuLabel}>
-              <Text style={styles.cardTitle}>Menu</Text>
-              <Text style={styles.cardBody}>Danh sách màn hình SimbaERP theo phân quyền</Text>
-            </View>
-            <Text style={styles.chevron}>›</Text>
-          </View>
-        </Pressable>
-
-        <View style={styles.card}>
-          <Text style={styles.cardTitle}>Chưa có màn hình nghiệp vụ</Text>
-          <Text style={styles.cardBody}>
-            Đăng nhập đã hoạt động. Portal mới mở 3 endpoint xác thực; danh mục và
-            báo cáo chưa có. App không hiển thị số liệu giả.
-          </Text>
+        {/*
+          Menu hiển thị NGAY trên trang chủ, mở rộng bên dưới phần ngữ cảnh.
+          `embedded` để MenuTree không tự cuộn — ScrollView này cuộn.
+        */}
+        <View style={styles.menuSection}>
+          <MenuTree variant="screen" embedded />
         </View>
 
+        {/* Đăng xuất ở CUỐI trang — sau khi hết menu. */}
         <PrimaryButton label="Đăng xuất" onPress={signOut} />
       </ScrollView>
     </SafeAreaView>
@@ -129,13 +111,6 @@ const styles = StyleSheet.create({
   header: {
     gap: spacing.xs,
   },
-  eyebrow: {
-    fontSize: fontSize.xs,
-    fontWeight: fontWeight.semibold,
-    letterSpacing: 1,
-    textTransform: 'uppercase',
-    color: colors.secondary,
-  },
   title: {
     fontSize: fontSize['2xl'],
     fontWeight: fontWeight.semibold,
@@ -152,18 +127,6 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     padding: spacing.lg,
     gap: spacing.sm,
-  },
-  cardTitle: {
-    fontSize: fontSize.xs,
-    fontWeight: fontWeight.semibold,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-    color: colors.secondary,
-  },
-  cardBody: {
-    fontSize: fontSize.sm,
-    color: colors.onSurface,
-    lineHeight: 20,
   },
   row: {
     flexDirection: 'row',
@@ -184,12 +147,10 @@ const styles = StyleSheet.create({
     fontSize: fontSize.lg,
     color: colors.secondary,
   },
-  cardAction: {
-    paddingVertical: spacing.lg,
-  },
-  menuLabel: {
-    flex: 1,
-    gap: spacing.xs,
+  menuSection: {
+    // Khối menu trên trang chủ — tách khỏi card ngữ cảnh để cây menu
+    // trải rộng hết bề ngang, không bị padding của card bóp lại.
+    gap: spacing.sm,
   },
   rowLabel: {
     fontSize: fontSize.sm,
@@ -201,10 +162,5 @@ const styles = StyleSheet.create({
     color: colors.onSurface,
     flexShrink: 1,
     textAlign: 'right',
-  },
-  hint: {
-    fontSize: fontSize.xs,
-    color: colors.secondary,
-    lineHeight: 18,
   },
 });

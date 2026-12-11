@@ -241,6 +241,58 @@ phải ai cũng biết, và trên máy to một tay khó vuốt hết mép màn 
 
 ---
 
+## 3d. Trang chủ — bố cục mới
+
+Trang chủ hiển thị **menu ngay**, không cần mở drawer.
+
+```
+┌─────────────────────────────────────┐
+│ Tran Ngoc Duc                       │  20px/600 tên
+│ ductn@diepxuan.com                  │  14px gray-500
+├─────────────────────────────────────┤
+│ Công ty   Công ty TNHH Điệp Xuân  › │  card: chọn công ty
+│ Năm                            2026 › │        chọn năm
+├─────────────────────────────────────┤
+│ Menu                                │  18px/600
+│ 357/661 menu đang bật · 495 đã map  │  12px gray-500
+│ [ Tìm theo mã hoặc tên menu      ]  │
+│ ─────────────────────────────────── │
+│ Tổng hợp                        9 › │  cây menu mở rộng
+│ Tiền mặt, Ngân hàng             4 › │
+│ ...                                 │
+├─────────────────────────────────────┤
+│          [ Đăng xuất ]              │  CUỐI trang
+└─────────────────────────────────────┘
+```
+
+**Các thay đổi so với bản cũ:**
+
+| Bỏ | Vì sao |
+|---|---|
+| Dòng `DIEPXUAN` (eyebrow) | Thương hiệu đã có ở logo/icon, không lặp trong nội dung |
+| Chữ `Xin chào,` | Chỉ hiện tên — gọn hơn |
+| Tiêu đề card `NGỮ CẢNH LÀM VIỆC` | Tự hiển nhiên từ 2 dòng Công ty/Năm |
+| Dòng `Hai giá trị này được gửi kèm...` | Chi tiết kỹ thuật, không cần cho người dùng |
+| Card `Menu` dẫn sang route riêng | Menu hiện ngay bên dưới |
+| Card `Chưa có màn hình nghiệp vụ` | Đã có menu thật |
+
+**Nút Đăng xuất ở CUỐI trang** — sau toàn bộ menu, không nằm giữa.
+
+**Kỹ thuật:** `MenuTree` có prop `embedded` — khi `true`, nó KHÔNG tự bọc
+`ScrollView` (tránh lồng ScrollView trong ScrollView, gây giành cử chỉ cuộn
+trên iOS). ScrollView của trang chủ cuộn toàn bộ nội dung.
+
+```tsx
+<ScrollView>
+  <Header />
+  <ContextCard />
+  <MenuTree variant="screen" embedded />
+  <PrimaryButton label="Đăng xuất" />
+</ScrollView>
+```
+
+---
+
 ## 4. Màn hình Menu — spec chi tiết
 
 Đây là màn hình quan trọng nhất, agent web dựng lại sidebar từ spec này.
