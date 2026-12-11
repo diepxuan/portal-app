@@ -432,6 +432,18 @@ Vì sao không 6 `TextInput`: autofill gõ **cả 6 số một lần vào một 
 chưa cập nhật → đọc state ra chuỗi cũ thiếu số. Phải **truyền mã trực tiếp**
 vào `handleSubmit(codeOverride)`, không đọc state.
 
+**Bẫy thứ hai — căn giữa:** `Pressable` không có `width` sẽ co theo nội dung,
+cụm ô không có tham chiếu để căn giữa → tràn phải. Phải thêm `width: '100%'`.
+
+**Bẫy thứ ba — tràn trên iPhone SE:** 6 ô × 48 + 5 gap × 8 = 328px, SE rộng
+375px trừ padding 24×2 còn 327px → **tràn 1px**. Giảm ô xuống **46px**
+(6×46 + 5×8 = 316px) là vừa mọi máy.
+
+**Bẫy đo lường:** headless Chromium trong môi trường này **khoá viewport
+500px** bất kể `--window-size` (`innerWidth` luôn = 500). Ảnh chỉ bị cắt, không
+phải app lệch. Muốn đo đúng phải đọc pixel và tính tâm, hoặc kiểm `innerWidth`
+trước khi kết luận.
+
 ### 5.0a15. iOS autofill TOTP — giới hạn Apple, không phải lỗi app
 
 | Nguồn | Autofill được? |

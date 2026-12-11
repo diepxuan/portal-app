@@ -569,13 +569,20 @@ Nguồn: `docs/api/AUTH.md` §2.2b, `TwoFactorController.php`.
 
 | Thuộc tính | Giá trị |
 |---|---|
-| Ô | **48×56px**, bo 8px, viền 1px `gray-200`, nền `white` |
+| Ô | **46×54px**, bo 8px, viền 1px `gray-200`, nền `white` |
 | Khoảng cách giữa ô | **8px** |
 | Số trong ô | 20px / **600** / `gray-800` |
 | Ô đã có số | nền `gray-50` |
 | Ô đang chờ nhập | viền **2px `blue-500`** |
 | Ô lỗi | viền `red-600` |
 | Cả cụm | `justify-content: center` — căn giữa ngang |
+
+**Vì sao 46px chứ không 48px:** 6 ô × 48 + 5 gap × 8 = 328px. iPhone SE rộng
+375px, trừ padding 24px hai bên còn 327px → **tràn 1px**. Với 46px: 6×46 + 5×8
+= 316px, vừa mọi máy. Đã đo bằng pixel thật.
+
+**Wrapper PHẢI có `width: '100%'`** — thiếu nó, `Pressable` co theo nội dung,
+cụm ô không có tham chiếu để căn giữa và sẽ tràn phải.
 
 **KIẾN TRÚC: 1 `TextInput` trong suốt phủ lên 6 ô hiển thị.**
 
