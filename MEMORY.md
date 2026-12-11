@@ -446,6 +446,31 @@ Hiện `app.json` KHÔNG có `ios.associatedDomains`, Portal KHÔNG host
 **Đừng hứa với Sếp là "sửa được"** cho app authenticator — đó là giới hạn nền
 tảng, không phải bug.
 
+### 5.0a16. API Portal đã mở đủ 13 endpoint (2026-12-11)
+
+Kiểm tra bằng gọi thật, không đọc docs suông. Xem `docs/API-STATUS.md`.
+
+| Hạng mục | Số |
+|---|---|
+| Route API | 60 |
+| Endpoint nghiệp vụ | 13 — **tất cả HTTP 200** |
+| Màn đã có trong app | 5 |
+| Màn có thể làm ngay | 7 |
+
+**`X-Company-Id` ĐÃ HOẠT ĐỘNG** — đây là điều em từng ghi sai trong MEMORY
+(§6.1 cũ). Test thật:
+
+```
+001 -> 19 dòng | 002 -> 2 dòng | 999 -> HTTP 403 company_forbidden
+```
+
+`ResolveApiContext` đọc + validate + trả 403. `SModel::CTY` hardcode đã bỏ
+(commit `ecbb83d5a`). **Đừng báo Sếp "Portal chưa đọc header" nữa.**
+
+**Danh mục có dữ liệu thật:** kho 19 · vật tư 3662 · khách hàng 665 ·
+tài khoản 154 · phân loại KH 20 · định mức NVL 7 · chi phí 3 · KH trả trước 27.
+Rỗng: `ca/dict/cadmku` (0), `so/dict/ardmnhkh` (0) — chưa phát sinh dữ liệu.
+
 ### 5.0b. `.bashrc` vô dụng với shell non-interactive
 
 Môi trường này chạy `bash -c` (`$-` = `hBc`, không có `i`), nên `~/.bashrc` KHÔNG được
@@ -504,30 +529,32 @@ Tool write yêu cầu đọc file trong cùng turn trước khi overwrite.
 | `GET /api/v1/system/menu-stats` | ✅ |
 | `GET /api/v1/in/dict/indmkho` | ✅ endpoint nghiệp vụ đầu tiên |
 
-**Bug Portal đã phát hiện (chưa sửa được — thuộc repo Portal):**
+**Bug Portal — TRẠNG THÁI CẬP NHẬT 2026-12-11 (đã kiểm chứng lại):**
 
-1. `GET /api/v1/system/menu?flat=1` → **500**: `array_filter(): Argument #1 must be
-   of type array, Collection given` tại `MenuController.php:58`. App không dùng `flat`.
-2. `KhoQuery::list()` dùng `SModel::CTY` = hằng số `'001'` (`SModel.php:39`), không đọc
-   `X-Company-Id` → mọi user thấy kho công ty 001.
-3. `MeController` đọc `catalog()->company()`/`year()` → `session()` → luôn `001`.
+1. `GET /api/v1/system/menu?flat=1` → **500** `array_filter(): Argument #1 must be of
+   type array, Collection given` tại `MenuController.php:58`. **CÒN LỖI.** App không
+   dùng `flat` nên chưa ảnh hưởng — nhưng endpoint vẫn hỏng.
+2. ~~`KhoQuery::list()` dùng `SModel::CTY = '001'`~~ → **ĐÃ SỬA** (commit
+   `ecbb83d5a` "bỏ hoàn toàn fallback SModel::CTY — fail-fast khi thiếu mã công ty").
+3. ~~`MeController` đọc `session()` → luôn `001`~~ → **ĐÃ SỬA** (commit `da37e2c14`
+   "nhận công ty/năm qua header X-Company-Id + X-Year"). Test thật:
+   `001` → 19 dòng, `002` → 2 dòng, `999` → HTTP 403 `company_forbidden`.
 
 ### 6.1 Chờ Portal
 
 - **Deploy production**: 3 endpoint auth đã có trong repo (`91b9ee8d9`) nhưng server
   `portal.diepxuan.io.vn` / `portaldev.diepxuan.io.vn` vẫn trả 404. LAN
   `portal.diepxuan.corp` đã có (trả 422/401) → code mới chưa deploy lên 2 domain public.
-- **Context công ty/năm**: `MeController` đọc `catalog()->company()`/`year()` mà hai hàm
-  này đọc `session()`. Group `api` không có `StartSession` (đã kiểm chứng Laravel
-  `Middleware.php:494`) → `/me` luôn trả `001` + năm hiện tại, bỏ qua header
-  `X-Company-Id`/`X-Year`. Cần `CatalogContext` đọc từ request header.
+- ~~**Context công ty/năm**~~ → **ĐÃ XONG**. `ResolveApiContext` đọc
+  `X-Company-Id`/`X-Year`, validate quyền, trả 403 khi sai công ty.
 - Sanctum: `expiration => null` (`config/sanctum.php:49`) — token vĩnh viễn, nên đặt 30 ngày.
 - API danh mục P0 (xem `docs/api/ROADMAP.md`).
 
 ### 6.2 Chờ Sếp
 
 - Apple Developer Program ($99/năm) + App Store Connect API Key → mới build iOS thật
-- Chốt 2FA cho app (Portal bật `confirm: true` — user bật 2FA sẽ không đăng nhập được)
+- ~~Chốt 2FA cho app~~ → **ĐÃ LÀM** PR #27 + #28 (màn 2FA + 6 ô OTP)
+- Có mua Apple Developer Program không (để bật OTA + Passwords autofill)
 - Chốt user chưa bind Simba có được vào app không
 - Chốt quên mật khẩu: thêm endpoint API hay dùng web Portal
 - Chốt danh sách màn hình ưu tiên cho MVP
