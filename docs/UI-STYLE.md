@@ -873,6 +873,116 @@ Khi agent web cần dựng lại một khối của app:
 
 ---
 
+## 8a. Safe area — tai thỏ, Dynamic Island, home indicator
+
+**Đây là lỗi đã gặp thật:** tiêu đề "Menu" và nút "Đóng" trong ngăn kéo bị **tai
+thỏ che mất**. Nguyên nhân: `<View>` không tự chừa vùng an toàn.
+
+### Quy tắc bắt buộc
+
+| Loại | Dùng gì | Vì sao |
+|---|---|---|
+| **Màn hình đầy đủ** (route) | `SafeAreaView` | Màn chiếm toàn bộ, không thanh nào che |
+| **Lớp phủ** (drawer, bottom sheet) | `useSafeAreaInsets()` | Cần nền tràn viền, chỉ cộng padding |
+| **Nội dung trong ScrollView** | không cần | ScrollView + contentInset tự xử lý |
+
+### Màn hình đầy đủ — luôn dùng `SafeAreaView`
+
+```tsx
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+export default function MenuScreen() {
+  return (
+    <SafeAreaView style={styles.safe}>
+      <MenuTree variant="screen" />
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  safe: { flex: 1, backgroundColor: colors.neutral },
+});
+```
+
+**KHÔNG dùng `View` cho root của màn hình.** Đây chính là lỗi ở route `/menu`:
+`<View style={styles.safe}>` → tiêu đề bị tai thỏ che.
+
+### Lớp phủ (drawer) — dùng `useSafeAreaInsets`
+
+Ngăn kéo phủ lên màn hình nên **không** có `SafeAreaView` tự động. Phải cộng
+`insets.top` thủ công:
+
+```tsx
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+function DrawerPanel({ onClose }: { onClose: () => void }) {
+  const insets = useSafeAreaInsets();
+
+  return (
+    <View
+      style={[
+        styles.panel,
+        { paddingTop: insets.top, paddingBottom: insets.bottom },
+      ]}
+    >
+      <View style={styles.panelHeader}>
+        <Text style={styles.panelTitle}>Menu</Text>
+        <Pressable onPress={onClose}><Text>Đóng</Text></Pressable>
+      </View>
+      ...
+    </View>
+  );
+}
+```
+
+**Vì sao không dùng `SafeAreaView` cho drawer:** `SafeAreaView` chừa viền trên
+VÀ dưới theo nền của màn hình cha → lộ nền, không tràn viền. Drawer cần nền
+trắng liền mạch nên dùng insets + padding.
+
+**Phải cộng cả `insets.bottom`** — nếu không, item cuối trong danh sách bị home
+indicator che.
+
+### Giá trị insets trên iPhone
+
+| Máy | `insets.top` | `insets.bottom` |
+|---|---:|---:|
+| iPhone có Dynamic Island (15/16) | 59 | 34 |
+| iPhone có tai thỏ (X–14) | 47 | 34 |
+| iPhone SE (không tai thỏ) | 20 | 0 |
+| iPad | 24 | 20 |
+
+**Không hardcode các số này.** Luôn dùng `useSafeAreaInsets()` — giá trị khác
+nhau theo máy, xoay màn hình, và chế độ multitasking trên iPad.
+
+### Checklist tự kiểm trước khi báo xong
+
+| Kiểm tra | Cách |
+|---|---|
+| Màn hình mới dùng `SafeAreaView`? | grep `SafeAreaView` trong file route |
+| Lớp phủ có `insets.top`? | grep `insets` trong file layout |
+| Lớp phủ có `insets.bottom`? | như trên |
+| Có `<View style={styles.safe}>` ở root route? | **SAI** — phải là `SafeAreaView` |
+
+Lệnh rà toàn bộ:
+
+```bash
+for f in $(find src/app -name "*.tsx"); do
+  echo "$f: $(grep -c 'SafeAreaView\|useSafeAreaInsets' "$f")"
+done
+```
+
+File nào trả `0` mà là màn hình/lớp phủ → **thiếu safe area**.
+
+### Những chỗ KHÔNG cần
+
+| Chỗ | Vì sao |
+|---|---|
+| Nội dung trong `ScrollView` | ScrollView tự thêm `contentInset` |
+| `Modal` có `animationType="slide"` | Modal tự chừa safe area |
+| Màn đã bọc `SafeAreaView` ở layout cha | Không lồng 2 lớp |
+
+---
+
 ## 8b. Logo & nhận diện thương hiệu
 
 Nguồn sự thật: **Portal** — hai SVG trong
@@ -945,6 +1055,10 @@ repo `portal-app`.
 5. **Không đặt giá trị lẻ** (5px, 7px, 13px) — grid 4px.
 6. **Không ẩn menu `active=0`** — web hiện, app hiện, phải giống nhau.
 7. **Không tự đổi nhãn tiếng Việt** — chép từ view gốc.
+8. **Không dùng `<View>` làm root của màn hình** — phải là `SafeAreaView`, nếu
+   không tiêu đề bị tai thỏ che (lỗi đã gặp ở `/menu` và drawer).
+9. **Không hardcode `paddingTop: 59`** cho tai thỏ — máy khác nhau, phải dùng
+   `useSafeAreaInsets()`. Xem §8a.
 
 ---
 
