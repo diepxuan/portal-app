@@ -72,13 +72,50 @@ Expo phát hành breaking change mỗi SDK. Trước khi dùng API lạ:
 npx expo install <package>   # LUÔN dùng, không npm/yarn add — để resolve version đúng SDK
 npx expo start               # dev server
 npx expo start --tunnel      # khi cần test trên máy thật khác mạng
-npx expo lint                # lint
-npx tsc --noEmit             # typecheck
 npx expo-doctor              # chẩn đoán dependency/config
 npx expo install --fix       # sửa version lệch
+
+npm run check                # BẮT BUỘC trước khi báo xong — xem docs/TESTING.md
 ```
 
-Chạy lint + typecheck **trước khi báo xong**.
+### `npm run check` — bắt buộc
+
+Gồm 4 bước, dừng ngay khi fail:
+
+| Bước | Kiểm gì |
+|---|---|
+| `check:types` | `tsc --noEmit` |
+| `check:lint` | `expo lint` |
+| `check:native` | Không `import` tĩnh thư viện native (lỗi app tắt ngay khi mở) |
+| `check:pairs` | Module storage có đủ cặp `.ts` + `.web.ts` |
+
+**Tại sao có 2 bước riêng:** ngày 2026-12-12 app **tắt ngay khi mở** vì
+`import * as SQLite from 'expo-sqlite'` tĩnh — `tsc` và `lint` đều KHÔNG bắt
+được. Cùng ngày, quên `vatTuRepo.web.ts` làm web hỏng im lặng. Chi tiết:
+`docs/TESTING.md`.
+
+### Luật import thư viện native
+
+Thư viện Expo gọi `requireNativeModule` ở **module scope** → ném lỗi ngay khi
+nạp file, chưa cần gọi hàm. Nếu file đó thuộc chuỗi khởi động thì app tắt ngay,
+không log JS.
+
+| Viết | |
+|---|---|
+| `import type { Foo } from 'expo-sqlite'` | ĐƯỢC |
+| `await import('expo-sqlite')` trong hàm + try/catch | ĐƯỢC |
+| `import * as SQLite from 'expo-sqlite'` | **SAI** |
+
+Thêm thư viện mới → đọc `node_modules/<pkg>/build/Expo*.js`:
+`requireNativeModule` = nguy hiểm, `requireOptionalNativeModule` = an toàn.
+
+### Chạy thật — không được bỏ qua
+
+`npm run check` chỉ kiểm tĩnh. **Phải chạy thật ít nhất một nền tảng.**
+Lỗi 2026-12-12 chỉ lộ trên iPhone, web hoàn toàn bình thường.
+
+Không chạy được nền tảng nào → ghi rõ trong báo cáo: "chưa test trên iPhone",
+kèm danh sách đã kiểm. **Không viết "đã xong" khi chưa chạy thật.**
 
 ---
 
@@ -137,7 +174,7 @@ Chạy lint + typecheck **trước khi báo xong**.
 3. **Kiểm tra API** — tra `docs/api/ENDPOINTS.md` + `docs/api/ROADMAP.md`. Endpoint chưa có → dừng, báo Sếp
 4. **Implement** — dựng screen theo đúng hành vi Portal
 5. **Self-review** — UI, loading, error, empty state, safe area
-6. **Verify** — `npx tsc --noEmit` + `npx expo lint` + chạy thật (`npx expo start`) trên web và/hoặc Expo Go
+6. **Verify** — `npm run check` (4 bước tĩnh) + **chạy thật** (`npx expo start --web`, `./dev.sh start`). Xem `docs/TESTING.md`
 7. **Documentation** — cập nhật `MEMORY.md`/docs nếu cơ chế đổi
 8. **Báo cáo** — bằng chứng cụ thể (số dòng, kết quả typecheck, ảnh chụp, nền tảng đã chạy)
 
@@ -145,7 +182,9 @@ Chạy lint + typecheck **trước khi báo xong**.
 
 - Thiếu dữ kiện → đọc source trước; vẫn thiếu thì hỏi Sếp
 - Gặp lỗi → dừng, phân tích gốc, không vá mù
-- **Không báo xong khi chưa chạy thật** và chưa typecheck/lint
+- **Không báo xong khi chưa chạy thật** và chưa `npm run check`
+- Không import tĩnh thư viện native — xem §2 "Luật import thư viện native"
+- Test một nền tảng KHÔNG đủ — ghi rõ nền tảng nào chưa kiểm
 - Không tự tạo API, không tự sửa Portal
 - Không đoán tên field/label — phải trích dẫn nguồn trong báo cáo
 

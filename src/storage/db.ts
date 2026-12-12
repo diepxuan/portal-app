@@ -15,7 +15,63 @@
  * JS thread (UI vẫn mượt khi sync 3.662 dòng).
  */
 
-import * as SQLite from 'expo-sqlite';
+/**
+ * KHÔNG import tĩnh `expo-sqlite` — nó ném lỗi NGAY KHI NẠP MODULE:
+ *
+ *   node_modules/expo-sqlite/build/ExpoSQLite.js
+ *   export default requireNativeModule('ExpoSQLite');   // throw nếu thiếu
+ *
+ * Chuỗi dẫn tới lúc khởi động:
+ *   app/(drawer)/_layout.tsx
+ *     -> components/menu/MenuTree.tsx
+ *       -> storage/menuSync.ts -> storage/menuStore.ts -> storage/db.ts
+ *
+ * Nếu native module `ExpoSQLite` không có trong bản build (chưa `pod install`,
+ * build cũ, hoặc chạy Expo Go), lỗi xảy ra lúc NẠP FILE → app tắt ngay khi mở,
+ * KHÔNG có log JS. Đây là lỗi Sếp gặp.
+ *
+ * Cách đúng: `import type` (bị xoá khi biên dịch) + nạp động trong hàm, có
+ * try/catch. Thiếu SQLite thì app vẫn chạy, chỉ mất cache offline.
+ */
+import type { SQLiteDatabase } from 'expo-sqlite';
+
+/** Module `expo-sqlite` sau khi nạp thành công — `null` = không dùng được. */
+type SQLiteModule = typeof import('expo-sqlite');
+
+let sqliteModule: SQLiteModule | null = null;
+let sqliteLoadFailed = false;
+
+/**
+ * Nạp `expo-sqlite` một lần, an toàn.
+ *
+ * Trả `null` khi native module chưa được build vào app — nơi gọi phải coi như
+ * "không có cache", KHÔNG được crash.
+ */
+async function loadSqlite(): Promise<SQLiteModule | null> {
+  if (sqliteModule) {
+    return sqliteModule;
+  }
+
+  if (sqliteLoadFailed) {
+    return null;
+  }
+
+  try {
+    sqliteModule = await import('expo-sqlite');
+
+    return sqliteModule;
+  } catch {
+    // Thiếu native module hoặc nền tảng không hỗ trợ (web).
+    sqliteLoadFailed = true;
+
+    return null;
+  }
+}
+
+/** SQLite có dùng được trên bản build này không. */
+export async function isSqliteAvailable(): Promise<boolean> {
+  return (await loadSqlite()) !== null;
+}
 
 /** Prefix tên file — thêm mã công ty để tách dữ liệu. */
 const DB_PREFIX = 'portal';
@@ -34,7 +90,7 @@ export const SCHEMA_VERSION = 3;
  * `expo-sqlite` cho phép mở nhiều lần nhưng mỗi lần là một handle mới; giữ lại
  * để tránh mở/đóng liên tục.
  */
-const databases = new Map<string, SQLite.SQLiteDatabase>();
+const databases = new Map<string, SQLiteDatabase>();
 
 /** Tên file database của một công ty. `null` = chưa chọn công ty → DB mặc định. */
 export function databaseName(companyId: string | null): string {
@@ -50,7 +106,7 @@ export function databaseName(companyId: string | null): string {
  */
 export async function openDatabase(
   companyId: string | null,
-): Promise<SQLite.SQLiteDatabase> {
+): Promise<SQLiteDatabase> {
   const name = databaseName(companyId);
   const existing = databases.get(name);
 
@@ -58,7 +114,14 @@ export async function openDatabase(
     return existing;
   }
 
-  const db = await SQLite.openDatabaseAsync(name);
+  const sqlite = await loadSqlite();
+
+  if (!sqlite) {
+    // Không có native module — nơi gọi coi đây là "không có cache" và dùng API.
+    throw new Error('SQLite không dùng được trên bản build này.');
+  }
+
+  const db = await sqlite.openDatabaseAsync(name);
 
   // WAL: đọc không chặn ghi, nhanh hơn journal mặc định khi có nhiều thao tác.
   // Không dùng cho web (wa-sqlite không hỗ trợ) — bọc try để không chết.
@@ -80,7 +143,7 @@ export async function openDatabase(
  * Nguyên tắc: mọi thay đổi phải **idempotent** (`IF NOT EXISTS`) để chạy lại
  * không lỗi. Migration đánh số thứ tự, chỉ chạy phần còn thiếu.
  */
-async function migrate(db: SQLite.SQLiteDatabase): Promise<void> {
+async function migrate(db: SQLiteDatabase): Promise<void> {
   // Bảng meta giữ schema version hiện tại của file DB này.
   await db.execAsync(`
     CREATE TABLE IF NOT EXISTS meta (
@@ -229,7 +292,7 @@ export async function closeAllDatabases(): Promise<void> {
  * Dùng cho `schema_version` và các cờ đồng bộ (`menu_last_sync`).
  */
 export async function getMeta(
-  db: SQLite.SQLiteDatabase,
+  db: SQLiteDatabase,
   key: string,
 ): Promise<string | null> {
   const row = await db.getFirstAsync<{ value: string }>(
@@ -242,7 +305,7 @@ export async function getMeta(
 
 /** Ghi một giá trị vào bảng `meta` (upsert). */
 export async function setMeta(
-  db: SQLite.SQLiteDatabase,
+  db: SQLiteDatabase,
   key: string,
   value: string,
 ): Promise<void> {

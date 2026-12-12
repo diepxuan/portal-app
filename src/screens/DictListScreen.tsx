@@ -25,6 +25,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import type { DictConfig, DictDetailField } from '@/api/dictConfigs';
+import { fetchDict } from '@/api/dict';
 import { BackButton } from '@/components/BackButton';
 import { useAuth } from '@/hooks/useAuth';
 import {
@@ -42,6 +43,16 @@ import { colors, fontSize, fontWeight, radius, spacing } from '@/tokens';
 const SEARCH_DEBOUNCE_MS = 300;
 
 type Row = Record<string, unknown>;
+
+/**
+ * Store có dùng được không.
+ *
+ * `kind: 'none'` = thiếu native module SQLite trên bản build này. Nơi gọi phải
+ * chuyển sang dùng API trực tiếp thay vì crash.
+ */
+function isUsable(store: DictStore | null): store is DictStore {
+  return store !== null && store.kind !== 'none';
+}
 
 export function DictListScreen({ config }: { config: DictConfig }) {
   const { token, companyId } = useAuth();
@@ -63,7 +74,7 @@ export function DictListScreen({ config }: { config: DictConfig }) {
     async (offset: number, keyword: string, reset: boolean) => {
       const store = storeRef.current;
 
-      if (!store) {
+      if (!isUsable(store)) {
         return;
       }
 
@@ -105,6 +116,38 @@ export function DictListScreen({ config }: { config: DictConfig }) {
         }
 
         storeRef.current = store;
+
+        /*
+         * Không có backend (thiếu native module SQLite) → KHÔNG crash: đồng bộ
+         * thẳng từ API rồi hiện kết quả, chỉ là mất cache offline.
+         */
+        if (!isUsable(store)) {
+          setSyncing(true);
+          setLoading(false);
+
+          const result = await syncDict(store, config, token, true);
+
+          if (cancelled) {
+            return;
+          }
+
+          if (result.status === 'ok') {
+            // Không có store để đọc lại — gọi API trực tiếp để hiện.
+            const items = await fetchDict(token, config.endpoint);
+
+            if (cancelled) {
+              return;
+            }
+
+            setItems(items);
+            setTotal(items.length);
+            setHasMore(items.length === DICT_PAGE_SIZE);
+          } else if (result.status === 'failed') {
+            setError(result.message);
+          }
+
+          return;
+        }
 
         const [count, firstPage] = await Promise.all([
           countDictLocal(store, config),
@@ -173,7 +216,7 @@ export function DictListScreen({ config }: { config: DictConfig }) {
 
   // Đổi khoá tìm kiếm → debounce rồi query.
   useEffect(() => {
-    if (!storeRef.current) {
+    if (!isUsable(storeRef.current)) {
       return;
     }
 
