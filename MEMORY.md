@@ -508,6 +508,26 @@ Mobile dùng SQLite, web dùng localStorage, cùng một interface.
 Đã kiểm chứng end-to-end trên web: sync API thật → 665 node → lưu localStorage
 → đọc lại đúng.
 
+**BẪY THỨ HAI: KHÔNG thêm `"expo-sqlite"` vào `plugins` của app.json.**
+
+`npx expo install expo-sqlite` tự thêm plugin vào `app.json`. Nhưng plugin đó
+CHỈ dùng để bật tuỳ chọn nâng cao (FTS, SQLCipher, vector extension) — không
+bật gì thì không cần.
+
+Nếu để plugin mà máy chưa `npm install` sau khi pull:
+
+```
+PluginError: Failed to resolve plugin for module "expo-sqlite"
+  relative to "/Users/ductn/Developer/portalapp".
+  Do you have node modules installed?
+```
+
+Build macOS thất bại ngay, không tới bước compile.
+
+**Kiểm chứng:** sau khi bỏ plugin, `expo prebuild -p ios` chạy sạch, và
+`npx expo-modules-autolinking search` vẫn tìm thấy `expo-sqlite` → module vẫn
+được autolink bình thường, không cần plugin.
+
 ### 5.0b. `.bashrc` vô dụng với shell non-interactive
 
 Môi trường này chạy `bash -c` (`$-` = `hBc`, không có `i`), nên `~/.bashrc` KHÔNG được
