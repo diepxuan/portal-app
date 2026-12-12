@@ -241,48 +241,90 @@ phải ai cũng biết, và trên máy to một tay khó vuốt hết mép màn 
 
 ---
 
-## 3d. Trang chủ là DASHBOARD, không phải menu
+## 3d. Ngăn kéo menu — bố cục 4 phần
 
-**Trang chủ KHÔNG hiển thị menu.** Menu nằm ở ngăn kéo (drawer), mở bằng vuốt
-mép trái.
+Ngăn kéo chứa **toàn bộ ngữ cảnh làm việc**, không chỉ cây menu.
 
-Trang chủ là nơi dành cho **bảng điều khiển**: thông báo, số liệu tổng hợp,
-việc cần làm. Hiện chưa có API nghiệp vụ nên **để trống có chủ đích** — chỉ báo
-rõ đây là dashboard, KHÔNG hiện số liệu giả (AGENTS.md §1).
+```
+┌─────────────────────────────────┐
+│ Menu                      Đóng  │  1. Tiêu đề + nút đóng
+├─────────────────────────────────┤
+│ Tran Ngoc Duc                   │  2. Ngữ cảnh
+│ ductn@diepxuan.com              │
+│ ┌─────────────────────────────┐ │
+│ │ Công ty  Điệp Xuân (001) › │ │
+│ │ Năm                     2026 › │
+│ └─────────────────────────────┘ │
+├─────────────────────────────────┤
+│ [ Tìm theo mã hoặc tên menu  ]  │  3. Menu (flex: 1 → ở giữa)
+│ 357/661 menu đang bật · 495 map │
+│ ─────────────────────────────── │
+│ Tổng hợp                   73 › │
+│ Tiền mặt, Ngân hàng        25 › │
+│ ...                             │
+├─────────────────────────────────┤
+│        [ Đăng xuất ]            │  4. Đăng xuất (cuối)
+└─────────────────────────────────┘
+```
+
+| Phần | Style | Vì sao |
+|---|---|---|
+| Tiêu đề | cố định, `flex: 0` | luôn ở trên |
+| Ngữ cảnh | cố định, `flex: 0` | luôn ở trên |
+| **Menu** | **`flex: 1`** | **co giãn chiếm khoảng trống → luôn "ở giữa"** |
+| Đăng xuất | cố định, `flex: 0` + `insets.bottom` | luôn ở cuối |
+
+**Điểm kỹ thuật:** chỉ `menuWrap` có `flex: 1`. Nhờ vậy menu chiếm hết khoảng
+trống giữa, còn ngữ cảnh và đăng xuất bám mép trên/dưới — không cần
+`justifyContent: 'space-between'`.
+
+```tsx
+<View style={[styles.panel, { paddingTop: insets.top }]}>
+  <View style={styles.panelHeader}>…</View>
+  <View style={styles.contextWrap}><WorkContext /></View>
+  <View style={styles.menuWrap}><MenuTree variant="drawer" /></View>
+  <View style={[styles.signOutWrap, { paddingBottom: insets.bottom + spacing.md }]}>
+    <PrimaryButton label="Đăng xuất" onPress={signOut} />
+  </View>
+</View>
+```
+
+### Component `WorkContext`
+
+Tên/email + 2 nút chọn Công ty/Năm — tách riêng để dùng được nhiều nơi:
+
+```tsx
+<WorkContext />                    // có tên/email
+<WorkContext hideIdentity />       // chỉ Công ty/Năm
+```
+
+| Thành phần | Spec |
+|---|---|
+| Tên | 20px / 600 / `gray-800` |
+| Email | 14px / `gray-500` |
+| Card | nền `white`, viền 1px `gray-200`, bo 12px, padding 12px |
+| Dòng Công ty/Năm | label 14px `gray-500` trái · giá trị 14px/500 `gray-800` phải · chevron `›` |
+
+---
+
+## 3e. Trang chủ — CHỈ một card dashboard
+
+Trang chủ giờ **chỉ có một card**, không có tên/email, không có Công ty/Năm,
+không có nút đăng xuất — tất cả đã chuyển vào ngăn kéo.
 
 ```
 ┌─────────────────────────────────────┐
-│ Tran Ngoc Duc                       │  20px/600 tên
-│ ductn@diepxuan.com                  │  14px gray-500
-├─────────────────────────────────────┤
-│ Công ty   Công ty TNHH Điệp Xuân  › │  card chọn công ty
-│ Năm                            2026 › │       chọn năm
-├─────────────────────────────────────┤
-│ BẢNG ĐIỀU KHIỂN                     │  12px/600 uppercase gray-500
-│ Đây là trang dashboard — nơi hiển   │  14px gray-800
+│ BẢNG ĐIỀU KHIỂN                     │
+│ Đây là trang dashboard — nơi hiển   │
 │ thị thông báo và số liệu tổng hợp.  │
 │                                     │
 │ Hiện chưa có dữ liệu. Mở menu ở góc │
 │ trái để vào các màn hình nghiệp vụ. │
-├─────────────────────────────────────┤
-│          [ Đăng xuất ]              │  cuối trang
 └─────────────────────────────────────┘
 ```
 
-**Các thay đổi so với bản cũ:**
-
-| Bỏ | Vì sao |
-|---|---|
-| Dòng `DIEPXUAN` (eyebrow) | Thương hiệu đã có ở logo/icon |
-| Chữ `Xin chào,` | Chỉ hiện tên — gọn hơn |
-| Tiêu đề card `NGỮ CẢNH LÀM VIỆC` | Tự hiển nhiên từ 2 dòng Công ty/Năm |
-| Dòng `Hai giá trị này được gửi kèm...` | Chi tiết kỹ thuật |
-| Card `Menu` dẫn sang route riêng | Menu ở drawer |
-
-**Nút Đăng xuất ở CUỐI trang.**
-
-**Khi nào điền nội dung vào dashboard:** khi Portal có API báo cáo/thông báo.
-Mỗi khối mới là một card trong `styles.card`, cùng khuôn:
+**Khi nào điền nội dung:** khi Portal có API báo cáo/thông báo. Mỗi khối mới là
+một card, chèn sau card này:
 
 ```tsx
 <View style={styles.card}>
@@ -290,98 +332,6 @@ Mỗi khối mới là một card trong `styles.card`, cùng khuôn:
   <Text style={styles.cardBody}>Nội dung…</Text>
 </View>
 ```
-
-**Lưu ý kỹ thuật:** `MenuTree` **không** có prop nhúng (`embedded`). Nó luôn tự
-bọc `ScrollView` riêng vì chỉ dùng ở drawer và route `/menu`. Nếu sau này cần
-nhúng vào chỗ khác, phải thêm prop tương tự để tránh lồng ScrollView.
-
----
-
-## 3e. Lưu trữ offline — SQLite (mobile) + localStorage (web)
-
-| Nền tảng | Backend | Vì sao |
-|---|---|---|
-| iOS / Android | **SQLite** (`expo-sqlite`) | Query có index, sửa 1 dòng, chứa nhiều danh mục |
-| Web | **localStorage** | `expo-sqlite` web cần `wa-sqlite.wasm`; Metro SDK 58 **không resolve được wasm** → bundle chết |
-
-### Vì sao SQLite chứ không phải file JSON
-
-Số liệu thật từ `in/dict/indmvt` (**vật tư**):
-
-| | |
-|---|---|
-| Kích thước | **2.07 MB**, 3.662 dòng × 16 field |
-| `JSON.parse` 2MB trên iPhone | ~220ms |
-| Gõ 1 ký tự tìm kiếm (JSON) | **~250ms** → giật |
-| Query SQLite có index | **~5ms** |
-| Sửa 1 dòng | JSON: ghi lại 2MB · SQLite: UPDATE 1 dòng |
-
-### Bẫy: web không build được với expo-sqlite
-
-```
-Unable to resolve module ./wa-sqlite/wa-sqlite.wasm
-  node_modules/expo-sqlite/web/worker.ts:23
-```
-
-**Import động KHÔNG đủ** — Metro vẫn phân tích tĩnh và gom module vào bundle web.
-
-**Cách đúng: file platform-specific**
-
-```
-src/storage/db.ts          ← mobile, dùng expo-sqlite
-src/storage/db.web.ts      ← web, KHÔNG chạm expo-sqlite
-src/storage/menuRepo.ts    ← mobile
-src/storage/menuRepo.web.ts ← web
-```
-
-Metro tự chọn `.web.ts` khi build web. Nhờ vậy bundle web không bao giờ thấy
-`expo-sqlite`.
-
-### Kiến trúc
-
-```
-src/storage/
-  db.ts / db.web.ts            mở DB, schema, migration
-  menuRepo.ts / .web.ts        đọc/ghi menu
-  menuStore.ts                 trừu tượng: SQLite hay localStorage
-  menuSync.ts                  API → storage
-```
-
-`menuStore.ts` là lớp duy nhất nơi gọi dùng — không cần biết nền tảng nào.
-
-### Chiến lược "cache-first"
-
-```
-1. Mở màn → đọc cache → hiện NGAY (0ms)
-2. Cache cũ (>24h) → gọi API nền → ghi lại → cập nhật
-3. Offline / API lỗi → vẫn hiện cache, badge "Menu lưu sẵn 2 giờ trước"
-4. Chưa có cache + API lỗi → màn trắng báo lỗi (đúng, không có gì để hiện)
-```
-
-Menu đổi rất ít nên TTL **24 giờ**.
-
-### Tách dữ liệu theo công ty
-
-```
-SQLite  : portal_001.db, portal_002.db    ← mỗi công ty 1 file
-localStorage: portal_app:menu:001:tree    ← key có mã công ty
-```
-
-Đổi công ty → đóng DB cũ, mở DB mới. Không lẫn dữ liệu, không cần điều kiện
-`WHERE ma_cty` trong mọi query.
-
-### Schema
-
-```sql
-menu(menuid PK, name, parent_id, depth, is_active, is_group,
-     dll_name, type, portal_json, sort_order)
-  index: parent_id, is_active
-
-meta(key PK, value)   -- schema_version, menu_last_sync, menu_stats
-```
-
-`portal_json` giữ nguyên object `portal` của Portal — app chỉ đọc để hiển thị,
-không cần tách cột.
 
 ---
 

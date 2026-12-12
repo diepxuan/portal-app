@@ -3,6 +3,9 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { MenuTree } from '@/components/menu/MenuTree';
+import { PrimaryButton } from '@/components/PrimaryButton';
+import { WorkContext } from '@/components/WorkContext';
+import { useAuth } from '@/hooks/useAuth';
 import { colors, fontSize, fontWeight, radius, spacing } from '@/tokens';
 
 /**
@@ -63,9 +66,17 @@ function DrawerPanel({ onClose }: { onClose: () => void }) {
    * xuống đáy (SafeAreaView sẽ chừa viền trên và dưới, lộ nền màn hình).
    */
   const insets = useSafeAreaInsets();
+  const { signOut } = useAuth();
 
   return (
-    <View style={[styles.panel, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
+    <View style={[styles.panel, { paddingTop: insets.top }]}>
+      {/*
+        BỐ CỤC: tiêu đề → ngữ cảnh (tên/email + công ty/năm) → menu (giữa)
+        → đăng xuất (cuối).
+
+        Menu là phần DUY NHẤT co giãn (`flex: 1`) nên chiếm hết khoảng trống
+        giữa; ngữ cảnh và đăng xuất bám mép trên/dưới.
+      */}
       <View style={styles.panelHeader}>
         <Text style={styles.panelTitle}>Menu</Text>
         <Pressable
@@ -78,7 +89,21 @@ function DrawerPanel({ onClose }: { onClose: () => void }) {
         </Pressable>
       </View>
 
-      <MenuTree variant="drawer" />
+      <View style={styles.contextWrap}>
+        <WorkContext />
+      </View>
+
+      <View style={styles.menuWrap}>
+        <MenuTree variant="drawer" />
+      </View>
+
+      {/*
+        Nút đăng xuất ở CUỐI ngăn kéo, cộng `insets.bottom` để home indicator
+        không che.
+      */}
+      <View style={[styles.signOutWrap, { paddingBottom: insets.bottom + spacing.md }]}>
+        <PrimaryButton label="Đăng xuất" onPress={signOut} />
+      </View>
     </View>
   );
 }
@@ -90,6 +115,16 @@ const styles = StyleSheet.create({
     maxWidth: 360,
   },
   panel: { flex: 1, backgroundColor: colors.surface },
+  contextWrap: {
+    paddingHorizontal: spacing.md,
+    paddingTop: spacing.md,
+  },
+  // Menu co giãn chiếm khoảng trống giữa → luôn nằm "ở giữa" ngăn kéo.
+  menuWrap: { flex: 1, marginTop: spacing.sm },
+  signOutWrap: {
+    paddingHorizontal: spacing.md,
+    paddingTop: spacing.md,
+  },
   panelHeader: {
     flexDirection: 'row',
     alignItems: 'center',
