@@ -483,6 +483,31 @@ Kiểm tra bằng gọi thật, không đọc docs suông. Xem `docs/API-STATUS.
 tài khoản 154 · phân loại KH 20 · định mức NVL 7 · chi phí 3 · KH trả trước 27.
 Rỗng: `ca/dict/cadmku` (0), `so/dict/ardmnhkh` (0) — chưa phát sinh dữ liệu.
 
+### 5.0a17. SQLite offline — và bẫy wasm trên web (2026-12-12)
+
+Sếp chọn SQLite (không phải file JSON) để offline nhiều danh mục. Số liệu quyết
+định: `in/dict/indmvt` = **2.07 MB, 3.662 dòng**; `JSON.parse` ~220ms trên
+iPhone, gõ 1 ký tự tìm kiếm ~250ms → giật. SQLite có index: ~5ms.
+
+**BẪY LỚN: `expo-sqlite` KHÔNG build được trên web (Expo SDK 58).**
+
+```
+Unable to resolve module ./wa-sqlite/wa-sqlite.wasm
+  node_modules/expo-sqlite/web/worker.ts:23
+```
+
+**Import động KHÔNG cứu được** — Metro vẫn phân tích tĩnh, gom module vào
+bundle web. Đã thử cả `await import('./db')` và vẫn lỗi.
+
+**Cách đúng: file platform-specific** — `db.web.ts`, `menuRepo.web.ts` để
+Metro chọn khi build web, bundle web không bao giờ thấy `expo-sqlite`.
+
+Kiến trúc: `db.ts` · `menuRepo.ts` · `menuStore.ts` (trừu tượng) · `menuSync.ts`.
+Mobile dùng SQLite, web dùng localStorage, cùng một interface.
+
+Đã kiểm chứng end-to-end trên web: sync API thật → 665 node → lưu localStorage
+→ đọc lại đúng.
+
 ### 5.0b. `.bashrc` vô dụng với shell non-interactive
 
 Môi trường này chạy `bash -c` (`$-` = `hBc`, không có `i`), nên `~/.bashrc` KHÔNG được

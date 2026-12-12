@@ -42,7 +42,8 @@
         {
           "style": "dark"
         }
-      ]
+      ],
+      "expo-sqlite"
     ],
     "experiments": {
       "typedRoutes": true,
