@@ -1,6 +1,12 @@
 /**
  * Đọc/ghi danh mục vật tư trong SQLite.
  *
+ * QUY ƯỚC `ksd` (Portal `docs/PROJECT_CONVENTIONS.md` §1):
+ *   ksd = 0  →  ĐANG SỬ DỤNG  (active)
+ *   ksd = 1  →  BỊ KHOÁ       (disabled)
+ * Lọc đang dùng phải là `ksd = 0`. Đây là chỗ dễ hiểu ngược — tài liệu Portal
+ * ghi rõ "Không hiểu ksd = 1 là active".
+ *
  * Vì sao cần SQLite cho màn này (số liệu thật):
  * - `in/dict/indmvt` = **3.662 dòng**, JSON ~2.07 MB
  * - `JSON.parse` 2MB ~220ms trên iPhone; gõ 1 ký tự tìm kiếm ~250ms → giật
@@ -44,14 +50,15 @@ interface DbRow {
  * Đọc danh sách vật tư có phân trang.
  *
  * @param offset Bỏ qua bao nhiêu dòng — `page * PAGE_SIZE`
- * @param onlyActive Chỉ lấy `ksd = 1`
+ * @param onlyActive Chỉ lấy bản ghi ĐANG DÙNG (`ksd = 0`)
  */
 export async function readVatTu(
   db: SQLiteDatabase,
   offset = 0,
   onlyActive = true,
 ): Promise<VatTu[]> {
-  const where = onlyActive ? 'WHERE ksd = 1' : '';
+  // ksd = 0 là đang sử dụng (xem chú thích đầu file).
+  const where = onlyActive ? 'WHERE ksd = 0' : '';
   const rows = await db.getAllAsync<DbRow>(
     `SELECT * FROM vat_tu ${where} ORDER BY sort_order ASC LIMIT ? OFFSET ?`,
     [PAGE_SIZE, offset],
@@ -87,9 +94,9 @@ export async function searchVatTu(
   return rows.map(rowToVatTu);
 }
 
-/** Đếm tổng số vật tư — cho dòng "3.662 vật tư". */
+/** Đếm số vật tư đang sử dụng (`ksd = 0`) — cho dòng "3.492 vật tư". */
 export async function countVatTu(db: SQLiteDatabase, onlyActive = true): Promise<number> {
-  const where = onlyActive ? 'WHERE ksd = 1' : '';
+  const where = onlyActive ? 'WHERE ksd = 0' : '';
   const row = await db.getFirstAsync<{ n: number }>(
     `SELECT COUNT(*) AS n FROM vat_tu ${where}`,
   );

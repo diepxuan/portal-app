@@ -362,14 +362,31 @@ trị của SQLite.
 | | |
 |---|---|
 | Tổng vật tư | **3.662** |
-| Đang dùng (`ksd=true`) | **170** |
-| Ngừng dùng | 3.492 |
+| **Đang sử dụng** (`ksd = 0`) | **3.492** |
+| Bị khoá (`ksd = 1`) | 170 |
 | Kích thước JSON | 2.07 MB |
 | Tìm kiếm bằng SQLite | **~5ms** |
 | Tìm kiếm bằng `JSON.parse` + filter | ~250ms |
 
-**Dòng phụ ghi "170 vật tư đang dùng"** — không phải 3.662, vì màn chỉ hiện
-vật tư `ksd = 1`. Số liệu lấy từ `COUNT(*)`, không đếm trong JS.
+**Dòng phụ ghi "3.492 vật tư đang sử dụng"** — không phải 3.662, vì màn chỉ
+hiện vật tư **đang dùng**. Số liệu lấy từ `COUNT(*)`, không đếm trong JS.
+
+### ⚠️ `ksd` — quy ước DỄ HIỂU NGƯỢC
+
+Nguồn: Portal `docs/PROJECT_CONVENTIONS.md` §1.
+
+| Giá trị | Nghĩa |
+|---|---|
+| `ksd = 0` / `false` | **ĐANG SỬ DỤNG** (active) |
+| `ksd = 1` / `true` | **BỊ KHOÁ** (disabled) |
+
+Lọc đang dùng phải là `WHERE ksd = 0` — **KHÔNG phải** `ksd = 1`.
+Nhãn hiển thị: `ksd ? 'Đã khoá sử dụng' : 'Đang sử dụng'`.
+
+Portal ghi rõ: *"Không hiểu `ksd = 1` là active, không hỏi lại."* Form Portal
+cũng đặt label checkbox là **"Khóa sử dụng"**.
+
+Áp dụng cho MỌI danh mục có `ksd`: vật tư, khách hàng, kho, tài khoản…
 
 ### Bố cục
 

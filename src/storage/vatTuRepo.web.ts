@@ -1,6 +1,11 @@
 /**
  * Bản WEB của vật tư repo — dùng localStorage thay SQLite.
  *
+ * QUY ƯỚC `ksd` (Portal `docs/PROJECT_CONVENTIONS.md` §1):
+ *   ksd = 0 / false  →  ĐANG SỬ DỤNG
+ *   ksd = 1 / true   →  BỊ KHOÁ
+ * Nên lọc đang dùng là `!item.ksd` — KHÔNG phải `item.ksd`.
+ *
  * Vì sao: `expo-sqlite` bản web cần `wa-sqlite.wasm` mà Metro SDK 58 không
  * resolve được (xem `db.web.ts`). Web dùng localStorage, cùng interface với
  * bản mobile (`vatTuRepo.ts`).
@@ -58,7 +63,8 @@ export async function readVatTu(
   onlyActive = true,
 ): Promise<VatTu[]> {
   const all = readRaw(handle);
-  const filtered = onlyActive ? all.filter((item) => item.ksd) : all;
+  // ksd = false là đang sử dụng (xem chú thích đầu file).
+  const filtered = onlyActive ? all.filter((item) => !item.ksd) : all;
 
   return filtered.slice(offset, offset + PAGE_SIZE);
 }
@@ -91,7 +97,8 @@ export async function searchVatTu(
 export async function countVatTu(handle: unknown, onlyActive = true): Promise<number> {
   const all = readRaw(handle);
 
-  return onlyActive ? all.filter((item) => item.ksd).length : all.length;
+  // ksd = false là đang sử dụng.
+  return onlyActive ? all.filter((item) => !item.ksd).length : all.length;
 }
 
 /** Một vật tư theo mã. */

@@ -567,8 +567,25 @@ nhiều nơi: `<WorkContext />` hoặc `<WorkContext hideIdentity />`.
 
 ### 5.0a20. Màn vật tư + bẫy thiếu bản `.web.ts` (2026-12-12)
 
-Làm màn danh mục vật tư (PR 2 của SQLite). Dữ liệu thật: **3.662 dòng, nhưng
-chỉ 170 đang dùng** (`ksd=true`). Màn chỉ hiện `ksd=1` nên ghi "170 vật tư".
+Làm màn danh mục vật tư (PR 2 của SQLite). Dữ liệu thật: **3.662 dòng**.
+
+**EM ĐÃ HIỂU NGƯỢC `ksd` — Sếp phát hiện.** Em lọc `ksd = 1` và gọi đó là
+"đang dùng", thực ra là **BỊ KHOÁ**. Phải là `ksd = 0` mới đang dùng.
+
+Nguồn: Portal `docs/PROJECT_CONVENTIONS.md` §1:
+
+| Giá trị | Nghĩa |
+|---|---|
+| `ksd = 0` / `false` | **ĐANG SỬ DỤNG** (active) |
+| `ksd = 1` / `true` | **BỊ KHOÁ** (disabled) |
+
+Portal ghi rõ: *"Không hiểu `ksd = 1` là active, không hỏi lại."* Form Portal
+đặt label checkbox là **"Khóa sử dụng"**.
+
+Số liệu đúng: **3.492 đang sử dụng**, 170 bị khoá.
+
+**Bài học:** đọc `docs/PROJECT_CONVENTIONS.md` của Portal TRƯỚC khi viết điều
+kiện lọc. Em đã thấy file này trong danh sách tra cứu nhưng không mở.
 
 **BẪY: tạo `vatTuRepo.ts` mà QUÊN `vatTuRepo.web.ts`.**
 

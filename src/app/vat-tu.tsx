@@ -241,7 +241,7 @@ export default function VatTuScreen() {
 
   const summary = search.trim()
     ? `${items.length} kết quả cho "${search.trim()}"`
-    : `${total.toLocaleString('vi-VN')} vật tư đang dùng`;
+    : `${total.toLocaleString('vi-VN')} vật tư đang sử dụng`;
 
   return (
     <SafeAreaView style={styles.safe}>
@@ -377,7 +377,8 @@ function detailRows(item: VatTu): { label: string; value: string; mono?: boolean
     { label: 'Nhà sản xuất', value: item.nha_sx || '—' },
     { label: 'Nước sản xuất', value: item.nuoc_sx || '—' },
     { label: 'Ghi chú', value: item.ghi_chu || '—' },
-    { label: 'Trạng thái', value: item.ksd ? 'Đang dùng' : 'Ngừng dùng' },
+    // ksd = true là BỊ KHOÁ (Portal PROJECT_CONVENTIONS §1) — không phải đang dùng.
+    { label: 'Trạng thái', value: item.ksd ? 'Đã khoá sử dụng' : 'Đang sử dụng' },
   ];
 
   return rows;
