@@ -40,7 +40,12 @@
     "android": "expo run:android",
     "ios": "expo run:ios",
     "web": "expo start --web",
-    "lint": "expo lint"
+    "lint": "expo lint",
+    "check:types": "tsc --noEmit",
+    "check:lint": "expo lint",
+    "check:native": "node scripts/check-native-imports.js",
+    "check:pairs": "node scripts/check-platform-pairs.js",
+    "check": "npm run check:types && npm run check:lint && npm run check:native && npm run check:pairs"
   },
   "private": true,
   "description": "Ứng dụng di động (Expo/React Native) cho hệ thống Portal — iOS, Android, Web"

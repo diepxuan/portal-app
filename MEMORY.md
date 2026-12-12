@@ -680,6 +680,34 @@ mà màn hình khởi động kéo vào. Dùng `import type` + nạp động.
 **Bài học:** em chỉ test trên web, nơi `db.web.ts` được chọn — nên không bao giờ
 thấy lỗi. Phải kiểm cả đường mobile, hoặc ít nhất rà mọi `import` native.
 
+### 5.0a23. Quy trình test bắt lỗi "app tắt khi mở" (2026-12-12)
+
+Sau lỗi app tắt ngay khi mở, Sếp yêu cầu xây quy trình. Đã làm:
+
+**`npm run check`** — 4 bước tĩnh, chạy trước mọi PR:
+| Bước | Kiểm |
+|---|---|
+| `check:types` | tsc --noEmit |
+| `check:lint` | expo lint |
+| `check:native` | `scripts/check-native-imports.js` — cấm import tĩnh thư viện native |
+| `check:pairs` | `scripts/check-platform-pairs.js` — module storage phải có cặp .ts + .web.ts |
+
+**Phát hiện thêm nhờ guard:** `expo-secure-store` CŨNG throw ngay khi nạp
+(`requireNativeModule('ExpoSecureStore')`), và `src/api/tokenStorage.ts` import
+tĩnh — cùng lớp lỗi với expo-sqlite, sẽ gây tắt app. Đã sửa.
+
+**Phân biệt an toàn/nguy hiểm bằng source, không đoán:**
+- `requireNativeModule` → throw khi thiếu → NGUY HIỂM
+- `requireOptionalNativeModule` → trả null → an toàn (expo-status-bar,
+  expo-constants, expo-font)
+
+**Đã chứng minh guard thật sự bắt lỗi:** tái tạo `import * as SQLite from
+'expo-sqlite'` → exit 1 đúng chỗ; khôi phục → exit 0. Xoá tạm
+`dictRepo.web.ts` → exit 1. Không phải guard chạy không.
+
+Tài liệu: `docs/TESTING.md` (7 mục, có bảng lỗi đã lọt qua + bước nào bắt được
+giờ). AGENTS.md §2 + §7 đã gắn quy trình vào luật.
+
 ### 5.0b. `.bashrc` vô dụng với shell non-interactive
 
 Môi trường này chạy `bash -c` (`$-` = `hBc`, không có `i`), nên `~/.bashrc` KHÔNG được

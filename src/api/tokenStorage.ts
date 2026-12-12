@@ -12,8 +12,41 @@
  * có ý thức, không phải bỏ qua bảo mật.
  */
 
-import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
+
+/**
+ * KHÔNG import tĩnh `expo-secure-store` — giống `expo-sqlite`, nó ném lỗi NGAY
+ * KHI NẠP MODULE (`requireNativeModule('ExpoSecureStore')`), chưa cần gọi hàm.
+ *
+ * File này thuộc chuỗi nạp lúc khởi động (useAuth -> tokenStorage) nên import
+ * tĩnh = app tắt ngay khi mở nếu bản build thiếu native code.
+ *
+ * Nạp động trong hàm, cache lại; thiếu thì coi như không có token (đăng xuất).
+ */
+type SecureStoreModule = typeof import('expo-secure-store');
+
+let secureStore: SecureStoreModule | null = null;
+let loadFailed = false;
+
+async function loadSecureStore(): Promise<SecureStoreModule | null> {
+  if (secureStore) {
+    return secureStore;
+  }
+
+  if (loadFailed) {
+    return null;
+  }
+
+  try {
+    secureStore = await import('expo-secure-store');
+
+    return secureStore;
+  } catch {
+    loadFailed = true;
+
+    return null;
+  }
+}
 
 const WEB_PREFIX = 'portal_app:';
 
@@ -42,7 +75,16 @@ export async function getItem(key: string): Promise<string | null> {
   if (Platform.OS === 'web') {
     return webGet(key);
   }
-  return SecureStore.getItemAsync(key);
+
+  const store = await loadSecureStore();
+
+  if (!store) {
+    // Không có Keychain (bản build thiếu native code) → coi như chưa đăng nhập,
+    // KHÔNG crash. Người dùng chỉ cần đăng nhập lại.
+    return null;
+  }
+
+  return store.getItemAsync(key);
 }
 
 export async function setItem(key: string, value: string): Promise<void> {
@@ -50,7 +92,14 @@ export async function setItem(key: string, value: string): Promise<void> {
     await webSet(key, value);
     return;
   }
-  await SecureStore.setItemAsync(key, value);
+
+  const store = await loadSecureStore();
+
+  if (!store) {
+    return;
+  }
+
+  await store.setItemAsync(key, value);
 }
 
 export async function deleteItem(key: string): Promise<void> {
@@ -58,5 +107,12 @@ export async function deleteItem(key: string): Promise<void> {
     await webDelete(key);
     return;
   }
-  await SecureStore.deleteItemAsync(key);
+
+  const store = await loadSecureStore();
+
+  if (!store) {
+    return;
+  }
+
+  await store.deleteItemAsync(key);
 }
