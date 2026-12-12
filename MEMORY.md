@@ -643,6 +643,43 @@ số màn (495).
 Đã verify cả 11: 10 danh mục có dữ liệu, 2 chưa phát sinh (`ardmnhkh`,
 `cadmku`). Drawer hiện đủ 11/11 mục, sinh từ config.
 
+### 5.0a22. LỖI NGHIÊM TRỌNG: app tắt ngay khi mở vì expo-sqlite (2026-12-12)
+
+Sếp báo: "app hiện tại mở lên là tắt luôn, không dùng được".
+
+**GỐC:** `expo-sqlite` ném lỗi NGAY KHI NẠP MODULE, không phải khi dùng:
+
+```js
+// node_modules/expo-sqlite/build/ExpoSQLite.js
+import { requireNativeModule } from 'expo';
+export default requireNativeModule('ExpoSQLite');   // throw nếu thiếu
+```
+
+`requireNativeModule` ném `Cannot find native module 'ExpoSQLite'` khi bản build
+chưa có native module (build cũ, chưa `pod install`, hoặc Expo Go).
+
+Em lại import TĨNH trong `storage/db.ts` → chuỗi nạp lúc khởi động:
+
+```
+app/(drawer)/_layout.tsx
+  -> components/menu/MenuTree.tsx
+    -> storage/menuSync.ts -> storage/menuStore.ts -> storage/db.ts -> THROW
+```
+
+Lỗi xảy ra lúc NẠP FILE, trước khi React render → app TẮT NGAY, không log JS.
+Web không thấy vì Metro chọn `db.web.ts`.
+
+**SỬA:** `import type` (bị xoá khi biên dịch) + `await import('expo-sqlite')`
+trong hàm, có try/catch. Thiếu SQLite → `openDatabase` ném lỗi có kiểm soát,
+nơi gọi bắt và dùng API trực tiếp. Thêm `kind: 'none'` cho `DictStore`.
+
+**QUY TẮC:** thư viện native ném lỗi ở module scope (expo-sqlite,
+expo-secure-store, expo-notifications…) TUYỆT ĐỐI không import tĩnh trong file
+mà màn hình khởi động kéo vào. Dùng `import type` + nạp động.
+
+**Bài học:** em chỉ test trên web, nơi `db.web.ts` được chọn — nên không bao giờ
+thấy lỗi. Phải kiểm cả đường mobile, hoặc ít nhất rà mọi `import` native.
+
 ### 5.0b. `.bashrc` vô dụng với shell non-interactive
 
 Môi trường này chạy `bash -c` (`$-` = `hBc`, không có `i`), nên `~/.bashrc` KHÔNG được
