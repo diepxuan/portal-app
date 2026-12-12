@@ -26,7 +26,7 @@ const DB_PREFIX = 'portal';
  * Dùng để biết có phải chạy migration không. Nếu chỉ đổi dữ liệu (không đổi
  * cột) thì KHÔNG tăng.
  */
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 
 /**
  * Cache instance theo tên database — mở nhiều lần cùng tên sẽ trả cùng object.
@@ -123,6 +123,38 @@ async function migrate(db: SQLite.SQLiteDatabase): Promise<void> {
 
       // Thống kê menu — 1 dòng duy nhất, giữ trong bảng meta dạng JSON.
       // Không cần bảng riêng cho 4 con số.
+    }
+
+    // ---- v2: danh mục vật tư (3.662 dòng) ----
+    if (current < 2) {
+      /*
+       * Tách cột cho các field DÙNG ĐỂ TÌM/LỌC/HIỂN THỊ, gộp phần còn lại vào
+       * `detail_json`.
+       *
+       * Lý do: `in/dict/indmvt` có 16 field, nhiều field lồng (quy_doi, ton_kho,
+       * tai_khoan, thue, phan_nhom, kho). Tách hết thành cột là ~30 cột — khó
+       * bảo trì. Chỉ tách field cần index hoặc hiển thị ở danh sách.
+       */
+      await db.execAsync(`
+        CREATE TABLE IF NOT EXISTS vat_tu (
+          ma_vt       TEXT PRIMARY KEY NOT NULL,
+          ten_vt      TEXT NOT NULL DEFAULT '',
+          loai        TEXT NOT NULL DEFAULT '',
+          part_no     TEXT NOT NULL DEFAULT '',
+          dvt         TEXT NOT NULL DEFAULT '',
+          ma_nhvt     TEXT NOT NULL DEFAULT '',
+          ma_kho      TEXT NOT NULL DEFAULT '',
+          ton_kho     REAL NOT NULL DEFAULT 0,
+          gia_ton     REAL NOT NULL DEFAULT 0,
+          ksd         INTEGER NOT NULL DEFAULT 1,
+          detail_json TEXT,
+          sort_order  INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE INDEX IF NOT EXISTS idx_vat_tu_ten ON vat_tu(ten_vt);
+        CREATE INDEX IF NOT EXISTS idx_vat_tu_nhom ON vat_tu(ma_nhvt);
+        CREATE INDEX IF NOT EXISTS idx_vat_tu_kho ON vat_tu(ma_kho);
+        CREATE INDEX IF NOT EXISTS idx_vat_tu_ksd ON vat_tu(ksd);
+      `);
     }
 
     await db.runAsync(

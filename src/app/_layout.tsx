@@ -65,6 +65,11 @@ export default function RootLayout() {
               thực xong, tránh thoát giữa chừng làm mất challenge.
             */}
             <Stack.Screen name="two-factor" options={{ gestureEnabled: false }} />
+            {/*
+              Danh mục vật tư — 3.662 dòng, đọc SQLite local.
+              Đặt ở Stack (không phải drawer) để có nút back + vuốt trái.
+            */}
+            <Stack.Screen name="vat-tu" />
           </Stack>
           {/*
             LUÔN 'dark' — chữ status bar màu tối, không phụ thuộc chế độ máy.
