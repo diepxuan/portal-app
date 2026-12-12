@@ -1,9 +1,10 @@
 import { Drawer } from 'expo-router/drawer';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { router } from 'expo-router';
 
+import { DICT_CONFIGS, routeToPath } from '@/api/dictConfigs';
 import { MenuTree } from '@/components/menu/MenuTree';
 import { PrimaryButton } from '@/components/PrimaryButton';
 import { WorkContext } from '@/components/WorkContext';
@@ -86,22 +87,34 @@ function DrawerPanel({ onClose }: { onClose: () => void }) {
       </View>
 
       {/*
-        Lối vào các màn danh mục. Hiện chỉ có vật tư (đã làm); các danh mục
-        khác thêm dần khi có màn.
+        Lối vào 11 danh mục đã có API — SINH TỪ `DICT_CONFIGS`, không viết tay.
+        Thêm danh mục mới = thêm 1 object vào config, danh sách này tự dài ra.
+        Route khớp `portal.route`: `in.dict.indmvt` → `/in/dict/indmvt`.
       */}
       <View style={styles.shortcuts}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Mở danh mục vật tư"
-          onPress={() => {
-            onClose();
-            router.push('/vat-tu');
-          }}
-          style={({ pressed }) => [styles.shortcut, pressed && styles.shortcutPressed]}
+        <ScrollView
+          style={styles.shortcutScroll}
+          contentContainerStyle={styles.shortcutList}
+          showsVerticalScrollIndicator={false}
         >
-          <Text style={styles.shortcutText}>Danh mục vật tư</Text>
-          <Text style={styles.shortcutChevron}>›</Text>
-        </Pressable>
+          {DICT_CONFIGS.map((config) => (
+            <Pressable
+              key={config.key}
+              accessibilityRole="button"
+              accessibilityLabel={`Mở ${config.title}`}
+              onPress={() => {
+                onClose();
+                router.push(routeToPath(config.key) as never);
+              }}
+              style={({ pressed }) => [styles.shortcut, pressed && styles.shortcutPressed]}
+            >
+              <Text style={styles.shortcutText} numberOfLines={1}>
+                {config.title}
+              </Text>
+              <Text style={styles.shortcutChevron}>›</Text>
+            </Pressable>
+          ))}
+        </ScrollView>
       </View>
 
       <View style={styles.menuWrap}>
@@ -134,6 +147,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md,
     paddingTop: spacing.sm,
   },
+  // Danh sách 11 danh mục — giới hạn cao để menu bên dưới vẫn thấy.
+  shortcutScroll: { maxHeight: 160 },
+  shortcutList: { gap: spacing.xs },
   shortcut: {
     flexDirection: 'row',
     alignItems: 'center',

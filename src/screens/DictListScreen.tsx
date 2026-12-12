@@ -1,17 +1,15 @@
 /**
- * Màn hình danh mục vật tư — 3.662 dòng, tìm kiếm local bằng SQLite.
+ * Màn hình danh mục GENERIC — dùng chung cho 11 danh mục.
  *
- * Nguồn: `GET /api/v1/in/dict/indmvt` (`In/Dict/IndmvtController.php`).
- * Cấu trúc field: `Http/Resources/V1/In/Dict/IndmvtResource.php`.
+ * Không viết 11 màn riêng: mọi danh mục có cùng thao tác (liệt kê, tìm, lọc
+ * `ksd`, xem chi tiết). Khác nhau chỉ ở `DictConfig` — tiêu đề, field mã/tên,
+ * danh sách dòng chi tiết.
  *
- * Chiến lược:
- * 1. Đọc SQLite trang đầu (50 dòng) → hiện NGAY
- * 2. Cache cũ (>24h) → đồng bộ nền (2.07 MB — chỉ khi cần)
- * 3. Gõ tìm kiếm → query SQLite (~5ms), có debounce 300ms
- * 4. Chạm một dòng → mở modal chi tiết đầy đủ (từ `detail_json`)
+ * Thêm danh mục mới = thêm 1 object vào `DICT_CONFIGS` + 1 file route 5 dòng.
+ * Không sửa màn hình này.
  *
- * Vì sao không tải hết 3.662 dòng vào state: 2.07 MB trong RAM + re-render
- * toàn bộ danh sách sẽ giật. Phân trang 50 dòng, cuộn tới đâu tải tới đó.
+ * QUY ƯỚC `ksd` (Portal `docs/PROJECT_CONVENTIONS.md` §1):
+ *   ksd = 0 → ĐANG SỬ DỤNG · ksd = 1 → BỊ KHOÁ
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -26,46 +24,41 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import type { VatTu } from '@/api/types';
+import type { DictConfig, DictDetailField } from '@/api/dictConfigs';
 import { BackButton } from '@/components/BackButton';
 import { useAuth } from '@/hooks/useAuth';
-import { PAGE_SIZE } from '@/storage/vatTuRepo';
 import {
-  countVatTuLocal,
-  findVatTuLocal,
-  openVatTuStore,
-  readVatTuPage,
-  searchVatTuLocal,
-  type VatTuStore,
-} from '@/storage/vatTuStore';
-import { syncVatTu } from '@/storage/vatTuSync';
+  countDictLocal,
+  openDictStore,
+  readDictPage,
+  searchDictLocal,
+  type DictStore,
+} from '@/storage/dictStore';
+import { syncDict } from '@/storage/dictSync';
+import { DICT_PAGE_SIZE } from '@/storage/dictRepo';
 import { colors, fontSize, fontWeight, radius, spacing } from '@/tokens';
 
-/** Chờ 300ms sau khi ngừng gõ mới query — tránh query mỗi ký tự. */
+/** Chờ 300ms sau khi ngừng gõ mới query. */
 const SEARCH_DEBOUNCE_MS = 300;
 
-export default function VatTuScreen() {
+type Row = Record<string, unknown>;
+
+export function DictListScreen({ config }: { config: DictConfig }) {
   const { token, companyId } = useAuth();
+  const storeRef = useRef<DictStore | null>(null);
 
-  const storeRef = useRef<VatTuStore | null>(null);
-
-  const [items, setItems] = useState<VatTu[]>([]);
+  const [items, setItems] = useState<Row[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
-  const [selected, setSelected] = useState<VatTu | null>(null);
-  /** Đã tải hết chưa — chặn gọi thêm khi cuối danh sách. */
+  const [selected, setSelected] = useState<Row | null>(null);
   const [hasMore, setHasMore] = useState(true);
 
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  /**
-   * Nạp dữ liệu theo `offset`.
-   *
-   * @param reset `true` = xoá danh sách cũ (khi đổi từ khoá tìm kiếm)
-   */
+  /** Nạp một trang. `reset` = xoá danh sách cũ (khi đổi từ khoá). */
   const loadPage = useCallback(
     async (offset: number, keyword: string, reset: boolean) => {
       const store = storeRef.current;
@@ -76,29 +69,26 @@ export default function VatTuScreen() {
 
       try {
         const rows = keyword.trim()
-          ? await searchVatTuLocal(store, keyword, PAGE_SIZE)
-          : await readVatTuPage(store, offset);
+          ? await searchDictLocal(store, config, keyword, DICT_PAGE_SIZE)
+          : await readDictPage(store, config, offset);
 
         setItems((prev) => (reset ? rows : [...prev, ...rows]));
 
-        // Không còn dòng nào mới → đã hết (chỉ áp dụng khi không tìm kiếm).
         if (!keyword.trim()) {
-          setHasMore(rows.length === PAGE_SIZE);
+          setHasMore(rows.length === DICT_PAGE_SIZE);
         }
       } catch (loadError) {
         setError(
-          loadError instanceof Error
-            ? loadError.message
-            : 'Không đọc được dữ liệu lưu sẵn.',
+          loadError instanceof Error ? loadError.message : 'Không đọc được dữ liệu.',
         );
       } finally {
         setLoading(false);
       }
     },
-    [],
+    [config],
   );
 
-  // Khởi tạo: mở DB, đọc trang đầu, đồng bộ nếu cũ.
+  // Khởi tạo: mở store, đọc trang đầu, đồng bộ nếu cũ.
   useEffect(() => {
     let cancelled = false;
 
@@ -108,7 +98,7 @@ export default function VatTuScreen() {
       }
 
       try {
-        const store = await openVatTuStore(companyId);
+        const store = await openDictStore(companyId);
 
         if (cancelled) {
           return;
@@ -117,8 +107,8 @@ export default function VatTuScreen() {
         storeRef.current = store;
 
         const [count, firstPage] = await Promise.all([
-          countVatTuLocal(store),
-          readVatTuPage(store, 0),
+          countDictLocal(store, config),
+          readDictPage(store, config, 0),
         ]);
 
         if (cancelled) {
@@ -127,18 +117,17 @@ export default function VatTuScreen() {
 
         setTotal(count);
         setItems(firstPage);
-        setHasMore(firstPage.length === PAGE_SIZE);
+        setHasMore(firstPage.length === DICT_PAGE_SIZE);
         setLoading(false);
 
-        // Chưa có cache → phải tải (lần đầu, ~6s với 2.07 MB).
-        // Có cache cũ → đồng bộ nền, không chặn UI.
-        const needsSync = count === 0;
+        // Chưa có cache → phải tải (lần đầu). Có cache → đồng bộ nền.
+        const empty = count === 0;
 
-        if (needsSync) {
+        if (empty) {
           setSyncing(true);
         }
 
-        const result = await syncVatTu(store, token);
+        const result = await syncDict(store, config, token);
 
         if (cancelled) {
           return;
@@ -146,8 +135,8 @@ export default function VatTuScreen() {
 
         if (result.status === 'ok') {
           const [newCount, newFirst] = await Promise.all([
-            countVatTuLocal(store),
-            readVatTuPage(store, 0),
+            countDictLocal(store, config),
+            readDictPage(store, config, 0),
           ]);
 
           if (cancelled) {
@@ -156,13 +145,11 @@ export default function VatTuScreen() {
 
           setTotal(newCount);
           setItems(newFirst);
-          setHasMore(newFirst.length === PAGE_SIZE);
+          setHasMore(newFirst.length === DICT_PAGE_SIZE);
           setError(null);
-        } else if (result.status === 'failed' && count === 0) {
-          // Chưa có cache VÀ API lỗi → màn trắng là đúng, phải báo.
+        } else if (result.status === 'failed' && empty) {
           setError(result.message);
         }
-        // API lỗi nhưng đã có cache → giữ cache, không báo lỗi gay gắt.
       } catch (initError) {
         if (!cancelled) {
           setError(
@@ -182,7 +169,7 @@ export default function VatTuScreen() {
     return () => {
       cancelled = true;
     };
-  }, [token, companyId]);
+  }, [token, companyId, config]);
 
   // Đổi khoá tìm kiếm → debounce rồi query.
   useEffect(() => {
@@ -206,33 +193,29 @@ export default function VatTuScreen() {
     };
   }, [search, loadPage]);
 
-  /** Mở modal chi tiết — đọc từ `detail_json` để có đầy đủ field. */
-  async function openDetail(item: VatTu) {
-    const store = storeRef.current;
-    const full = store ? await findVatTuLocal(store, item.ma_vt) : null;
+  function renderItem({ item }: { item: Row }) {
+    const code = String(item[config.codeField] ?? '');
+    const name = String(item[config.nameField] ?? '');
+    const side = config.sideField ? String(item[config.sideField] ?? '') : '';
 
-    setSelected(full ?? item);
-  }
-
-  function renderItem({ item }: { item: VatTu }) {
     return (
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`Chi tiết ${item.ten_vt}`}
-        onPress={() => openDetail(item)}
+        accessibilityLabel={`Chi tiết ${name || code}`}
+        onPress={() => setSelected(item)}
         style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
       >
         <View style={styles.rowMain}>
           <Text style={styles.code} numberOfLines={1}>
-            {item.ma_vt}
+            {code}
           </Text>
           <Text style={styles.name} numberOfLines={2}>
-            {item.ten_vt}
+            {name || '—'}
           </Text>
         </View>
 
         <View style={styles.rowRight}>
-          <Text style={styles.dvt}>{item.dvt || '—'}</Text>
+          {side ? <Text style={styles.side}>{side}</Text> : null}
           <Text style={styles.chevron}>›</Text>
         </View>
       </Pressable>
@@ -241,13 +224,15 @@ export default function VatTuScreen() {
 
   const summary = search.trim()
     ? `${items.length} kết quả cho "${search.trim()}"`
-    : `${total.toLocaleString('vi-VN')} vật tư đang sử dụng`;
+    : config.hasKsd
+      ? `${total.toLocaleString('vi-VN')} đang sử dụng`
+      : `${total.toLocaleString('vi-VN')} bản ghi`;
 
   return (
     <SafeAreaView style={styles.safe}>
       <View style={styles.header}>
         <BackButton />
-        <Text style={styles.title}>Danh mục vật tư</Text>
+        <Text style={styles.title}>{config.title}</Text>
         <Text style={styles.subtitle}>{summary}</Text>
       </View>
 
@@ -255,7 +240,7 @@ export default function VatTuScreen() {
         <TextInput
           value={search}
           onChangeText={setSearch}
-          placeholder="Tìm theo mã, tên hoặc part number"
+          placeholder="Tìm theo mã hoặc tên"
           placeholderTextColor={colors.secondary}
           style={styles.search}
           autoCorrect={false}
@@ -265,7 +250,7 @@ export default function VatTuScreen() {
         {syncing ? (
           <View style={styles.syncRow}>
             <ActivityIndicator color={colors.primary} size="small" />
-            <Text style={styles.syncText}>Đang tải danh mục (2 MB)…</Text>
+            <Text style={styles.syncText}>Đang tải danh mục…</Text>
           </View>
         ) : null}
       </View>
@@ -291,15 +276,14 @@ export default function VatTuScreen() {
         </View>
       ) : items.length === 0 ? (
         <View style={styles.centered}>
-          <Text style={styles.centeredText}>Không có vật tư phù hợp.</Text>
+          <Text style={styles.centeredText}>Không có dữ liệu phù hợp.</Text>
         </View>
       ) : (
         <FlatList
           data={items}
-          keyExtractor={(item) => item.ma_vt}
+          keyExtractor={(item) => String(item[config.codeField] ?? '')}
           renderItem={renderItem}
           contentContainerStyle={styles.list}
-          // Cuộn gần cuối → tải thêm 50 dòng (chỉ khi không tìm kiếm).
           onEndReached={() => {
             if (hasMore && !search.trim()) {
               void loadPage(items.length, '', false);
@@ -310,14 +294,24 @@ export default function VatTuScreen() {
       )}
 
       {selected ? (
-        <DetailSheet item={selected} onClose={() => setSelected(null)} />
+        <DetailSheet config={config} item={selected} onClose={() => setSelected(null)} />
       ) : null}
     </SafeAreaView>
   );
 }
 
-/** Bottom sheet chi tiết — hiển thị đầy đủ field nhóm theo mục. */
-function DetailSheet({ item, onClose }: { item: VatTu; onClose: () => void }) {
+/** Bottom sheet chi tiết — dựng dòng từ `config.details`. */
+function DetailSheet({
+  config,
+  item,
+  onClose,
+}: {
+  config: DictConfig;
+  item: Row;
+  onClose: () => void;
+}) {
+  const title = String(item[config.nameField] ?? item[config.codeField] ?? '');
+
   return (
     <View style={styles.sheetBackdrop}>
       <Pressable style={styles.backdropPress} onPress={onClose} accessibilityLabel="Đóng" />
@@ -325,7 +319,7 @@ function DetailSheet({ item, onClose }: { item: VatTu; onClose: () => void }) {
       <View style={styles.sheet}>
         <View style={styles.sheetHeader}>
           <Text style={styles.sheetTitle} numberOfLines={2}>
-            {item.ten_vt}
+            {title}
           </Text>
           <Pressable onPress={onClose} style={styles.sheetClose}>
             <Text style={styles.sheetCloseText}>Đóng</Text>
@@ -333,14 +327,14 @@ function DetailSheet({ item, onClose }: { item: VatTu; onClose: () => void }) {
         </View>
 
         <FlatList
-          data={detailRows(item)}
-          keyExtractor={(row) => row.label}
+          data={config.details}
+          keyExtractor={(field) => field.path}
           contentContainerStyle={styles.sheetBody}
-          renderItem={({ item: row }) => (
+          renderItem={({ item: field }) => (
             <View style={styles.detailRow}>
-              <Text style={styles.detailLabel}>{row.label}</Text>
-              <Text style={[styles.detailValue, row.mono && styles.detailMono]}>
-                {row.value}
+              <Text style={styles.detailLabel}>{field.label}</Text>
+              <Text style={[styles.detailValue, field.mono && styles.detailMono]}>
+                {formatField(item, field)}
               </Text>
             </View>
           )}
@@ -350,47 +344,39 @@ function DetailSheet({ item, onClose }: { item: VatTu; onClose: () => void }) {
   );
 }
 
-/** Dựng danh sách dòng chi tiết — nhãn tiếng Việt theo cách Portal gọi. */
-function detailRows(item: VatTu): { label: string; value: string; mono?: boolean }[] {
-  const money = (n: number) => n.toLocaleString('vi-VN');
-  const rows = [
-    { label: 'Mã vật tư', value: item.ma_vt, mono: true },
-    { label: 'Tên vật tư', value: item.ten_vt },
-    { label: 'Đơn vị tính', value: item.dvt || '—' },
-    { label: 'Loại', value: item.loai || '—' },
-    { label: 'Part number', value: item.part_no || '—', mono: true },
-    { label: 'Nhóm vật tư', value: item.phan_nhom.ma_nhvt || '—' },
-    { label: 'Kho mặc định', value: item.kho.ma_kho || '—' },
-    { label: 'Tồn kho', value: money(item.ton_kho.ton_kho) },
-    { label: 'Giá tồn', value: money(item.ton_kho.gia_ton) },
-    { label: 'SL tối thiểu', value: money(item.ton_kho.sl_min) },
-    { label: 'SL tối đa', value: money(item.ton_kho.sl_max) },
-    { label: 'ĐVT bán', value: item.quy_doi.dvt_ban || '—' },
-    { label: 'Hệ số bán', value: String(item.quy_doi.hs_dvtban) },
-    { label: 'ĐVT mua', value: item.quy_doi.dvt_mua || '—' },
-    { label: 'Hệ số mua', value: String(item.quy_doi.hs_dvtmua) },
-    { label: 'TK vật tư', value: item.tai_khoan.vt || '—', mono: true },
-    { label: 'TK doanh thu', value: item.tai_khoan.dt || '—', mono: true },
-    { label: 'TK giá vốn', value: item.tai_khoan.gv || '—', mono: true },
-    { label: 'Mã thuế', value: item.thue.ma_thue || '—' },
-    { label: 'Thuế GTGT', value: `${item.thue.ts_gtgt}%` },
-    { label: 'Nhà sản xuất', value: item.nha_sx || '—' },
-    { label: 'Nước sản xuất', value: item.nuoc_sx || '—' },
-    { label: 'Ghi chú', value: item.ghi_chu || '—' },
-    // ksd = true là BỊ KHOÁ (Portal PROJECT_CONVENTIONS §1) — không phải đang dùng.
-    { label: 'Trạng thái', value: item.ksd ? 'Đã khoá sử dụng' : 'Đang sử dụng' },
-  ];
+/** Đọc giá trị theo `path` (hỗ trợ lồng `a.b`), định dạng theo `field`. */
+function formatField(item: Row, field: DictDetailField): string {
+  const raw = field.path.split('.').reduce<unknown>((acc, key) => {
+    if (acc && typeof acc === 'object') {
+      return (acc as Record<string, unknown>)[key];
+    }
 
-  return rows;
+    return undefined;
+  }, item);
+
+  if (raw === null || raw === undefined || raw === '') {
+    return '—';
+  }
+
+  if (field.bool) {
+    // ksd = true là BỊ KHOÁ — nhãn phải phản ánh đúng.
+    if (field.path === 'ksd') {
+      return raw ? 'Đã khoá sử dụng' : 'Đang sử dụng';
+    }
+
+    return raw ? 'Có' : 'Không';
+  }
+
+  if (field.number && typeof raw === 'number') {
+    return raw.toLocaleString('vi-VN');
+  }
+
+  return String(raw);
 }
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.neutral },
-  header: {
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.md,
-    gap: spacing.xs,
-  },
+  header: { paddingHorizontal: spacing.lg, paddingTop: spacing.md, gap: spacing.xs },
   title: {
     fontSize: fontSize['2xl'],
     fontWeight: fontWeight.semibold,
@@ -430,14 +416,10 @@ const styles = StyleSheet.create({
   },
   rowPressed: { backgroundColor: colors.selectedBg },
   rowMain: { flex: 1, gap: 2 },
-  code: {
-    fontSize: fontSize.xs,
-    color: colors.secondary,
-    fontFamily: 'monospace',
-  },
+  code: { fontSize: fontSize.xs, color: colors.secondary, fontFamily: 'monospace' },
   name: { fontSize: fontSize.sm, color: colors.onSurface },
   rowRight: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  dvt: { fontSize: fontSize.xs, color: colors.secondary },
+  side: { fontSize: fontSize.xs, color: colors.secondary },
   chevron: { fontSize: fontSize.lg, color: colors.secondary },
   centered: {
     flex: 1,
@@ -456,8 +438,6 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm,
   },
   retryText: { fontSize: fontSize.sm, color: colors.primary, fontWeight: fontWeight.medium },
-
-  // Bottom sheet chi tiết
   sheetBackdrop: {
     position: 'absolute',
     top: 0,
@@ -496,11 +476,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     backgroundColor: colors.neutral,
   },
-  sheetCloseText: {
-    fontSize: fontSize.sm,
-    color: colors.primary,
-    fontWeight: fontWeight.medium,
-  },
+  sheetCloseText: { fontSize: fontSize.sm, color: colors.primary, fontWeight: fontWeight.medium },
   sheetBody: { padding: spacing.lg, gap: spacing.md, paddingBottom: spacing.xxl },
   detailRow: { gap: 2 },
   detailLabel: { fontSize: fontSize.xs, color: colors.secondary },

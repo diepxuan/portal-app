@@ -66,10 +66,11 @@ export default function RootLayout() {
             */}
             <Stack.Screen name="two-factor" options={{ gestureEnabled: false }} />
             {/*
-              Danh mục vật tư — 3.662 dòng, đọc SQLite local.
-              Đặt ở Stack (không phải drawer) để có nút back + vuốt trái.
+              Các màn danh mục: `in/dict/indmvt`, `so/dict/ardmkh`…
+              KHÔNG khai báo từng màn ở đây — Expo Router tự sinh route từ cấu
+              trúc thư mục, khớp `portal.route` của menu SimbaERP. Khai báo tay
+              495 màn là không maintain được.
             */}
-            <Stack.Screen name="vat-tu" />
           </Stack>
           {/*
             LUÔN 'dark' — chữ status bar màu tối, không phụ thuộc chế độ máy.

@@ -26,7 +26,7 @@ const DB_PREFIX = 'portal';
  * Dùng để biết có phải chạy migration không. Nếu chỉ đổi dữ liệu (không đổi
  * cột) thì KHÔNG tăng.
  */
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 
 /**
  * Cache instance theo tên database — mở nhiều lần cùng tên sẽ trả cùng object.
@@ -154,6 +154,34 @@ async function migrate(db: SQLite.SQLiteDatabase): Promise<void> {
         CREATE INDEX IF NOT EXISTS idx_vat_tu_nhom ON vat_tu(ma_nhvt);
         CREATE INDEX IF NOT EXISTS idx_vat_tu_kho ON vat_tu(ma_kho);
         CREATE INDEX IF NOT EXISTS idx_vat_tu_ksd ON vat_tu(ksd);
+      `);
+    }
+
+    // ---- v3: bảng generic cho MỌI danh mục ----
+    if (current < 3) {
+      /*
+       * MỘT bảng cho 11 danh mục, phân biệt bằng `dict_key`.
+       *
+       * Vì sao không mỗi danh mục một bảng: `portal.route` có 495 màn thuộc
+       * 12 module × 4 kind. Mỗi danh mục một bảng thì schema phình theo số màn
+       * — không maintain được.
+       *
+       * Chỉ tách 3 cột dùng để lọc/sắp xếp/tìm (`code`, `name`, `ksd`); toàn bộ
+       * object gốc giữ trong `detail_json` để hiển thị chi tiết mà không phải
+       * khai báo cột cho từng field của từng danh mục.
+       */
+      await db.execAsync(`
+        CREATE TABLE IF NOT EXISTS dict_entry (
+          dict_key    TEXT NOT NULL,
+          code        TEXT NOT NULL,
+          name        TEXT NOT NULL DEFAULT '',
+          ksd         INTEGER NOT NULL DEFAULT 0,
+          detail_json TEXT,
+          sort_order  INTEGER NOT NULL DEFAULT 0,
+          PRIMARY KEY (dict_key, code)
+        );
+        CREATE INDEX IF NOT EXISTS idx_dict_list ON dict_entry(dict_key, ksd, sort_order);
+        CREATE INDEX IF NOT EXISTS idx_dict_name ON dict_entry(dict_key, name);
       `);
     }
 
