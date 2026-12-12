@@ -39,6 +39,8 @@ import { fetchMenu, fetchMenuStats } from '@/api/menu';
 import type { MenuNode, MenuStats } from '@/api/types';
 import { colors, fontSize, fontWeight, radius, spacing } from '@/tokens';
 import { useAuth } from '@/hooks/useAuth';
+import { loadMenuFromCache, syncMenu } from '@/storage/menuSync';
+import { openMenuStore, type MenuStore } from '@/storage/menuStore';
 
 /**
  * Đếm số màn hình (node có `portal`) trong một nhánh.
@@ -81,7 +83,7 @@ export function MenuTree({
 }: {
   variant?: MenuTreeVariant;
 }) {
-  const { token } = useAuth();
+  const { token, companyId } = useAuth();
   const isDrawer = variant === 'drawer';
 
   const [roots, setRoots] = useState<MenuNode[]>([]);
@@ -93,6 +95,18 @@ export function MenuTree({
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   /** Menu đang xem chi tiết — null = đóng modal */
   const [selected, setSelected] = useState<MenuNode | null>(null);
+
+  /**
+   * Đang hiện dữ liệu lưu sẵn (SQLite) chứ không phải vừa tải từ API.
+   *
+   * Dùng để hiện badge "dữ liệu cũ" — người dùng cần biết dữ liệu có thể không
+   * phải mới nhất, nhất là khi mất mạng.
+   */
+  const [fromCache, setFromCache] = useState(false);
+  /** Thời điểm đồng bộ gần nhất — hiện trong badge */
+  const [syncedAtMs, setSyncedAtMs] = useState<number | null>(null);
+  /** Đang đồng bộ nền (không chặn UI) */
+  const [syncing, setSyncing] = useState(false);
 
   const load = useCallback(
     async (keyword?: string) => {
@@ -124,9 +138,16 @@ export function MenuTree({
     [token],
   );
 
-  // Tải lần đầu. Dùng IIFE + cờ `cancelled` theo đúng pattern của useAuth,
-  // để không gọi setState trực tiếp trong thân effect
-  // (rule react-hooks/set-state-in-effect).
+  /**
+   * Tải lần đầu — CACHE FIRST.
+   *
+   * 1. Mở SQLite của công ty hiện tại → đọc menu đã lưu → hiện NGAY
+   * 2. Nếu chưa có cache → chờ API (lần đầu tiên trên máy)
+   * 3. Nếu cache cũ (quá 24h) → đồng bộ nền, cập nhật khi xong
+   *
+   * Dùng IIFE + cờ `cancelled` theo pattern của useAuth
+   * (rule react-hooks/set-state-in-effect).
+   */
   useEffect(() => {
     let cancelled = false;
 
@@ -135,21 +156,86 @@ export function MenuTree({
         return;
       }
 
+      // --- Bước 1: đọc cache, hiện ngay ---
+      let store: MenuStore = null;
+      // Dùng biến CỤC BỘ, không đọc state `roots` — trong closure state còn là
+      // giá trị lúc effect chạy (thường rỗng), đọc sẽ sai.
+      let hasCachedData = false;
+      // true khi mở store hoàn toàn thất bại (khác với web trả null hợp lệ).
+      let storeFailed = false;
+
       try {
-        const [menu, menuStats] = await Promise.all([
-          fetchMenu(token),
-          fetchMenuStats(token),
-        ]);
+        store = await openMenuStore(companyId);
 
         if (cancelled) {
           return;
         }
 
-        setRoots(menu.data);
-        setStats(menuStats);
-        setError(null);
+        const cached = await loadMenuFromCache(store, companyId);
+
+        if (cancelled) {
+          return;
+        }
+
+        if (cached) {
+          hasCachedData = true;
+          setRoots(cached.roots);
+          setStats(cached.stats);
+          setFromCache(true);
+          setSyncedAtMs(cached.lastSyncedAtMs);
+          setLoading(false);
+        }
+      } catch {
+        // Mở store lỗi (hiếm) → dùng API trực tiếp. Không chặn người dùng.
+        storeFailed = true;
+      }
+
+      // --- Bước 2: nếu đã có cache thì đồng bộ nền, chưa có thì chờ API ---
+      const hadCache = hasCachedData;
+
+      if (hadCache) {
+        setSyncing(true);
+      }
+
+      try {
+        // `store` là `null` khi web (localStorage) hoặc SQLite không mở được —
+        // cả hai vẫn dùng được vì menuStore xử lý cả hai backend.
+        if (store !== undefined && !storeFailed) {
+          const result = await syncMenu(store, companyId, token);
+
+          if (cancelled) {
+            return;
+          }
+
+          if (result.status === 'ok') {
+            setRoots(result.roots);
+            setStats(result.stats);
+            setError(null);
+            setFromCache(false);
+            setSyncedAtMs(Date.now());
+          } else if (result.status === 'failed' && !hadCache) {
+            // Chưa có cache VÀ API lỗi → màn trắng là đúng, phải báo lỗi.
+            setError(result.message);
+          }
+          // API lỗi nhưng ĐÃ có cache → giữ cache, không báo lỗi gay gắt.
+          // Người dùng vẫn xem được menu, badge "dữ liệu cũ" đã đủ thông tin.
+        } else {
+          // Không mở được SQLite → gọi API trực tiếp như trước.
+          const [menu, menuStats] = await Promise.all([
+            fetchMenu(token),
+            fetchMenuStats(token),
+          ]);
+
+          if (cancelled) {
+            return;
+          }
+
+          setRoots(menu.data);
+          setStats(menuStats);
+          setError(null);
+        }
       } catch (loadError) {
-        if (!cancelled) {
+        if (!cancelled && !hadCache) {
           setError(
             loadError instanceof ApiRequestError
               ? loadError.message
@@ -159,6 +245,7 @@ export function MenuTree({
       } finally {
         if (!cancelled) {
           setLoading(false);
+          setSyncing(false);
         }
       }
     })();
@@ -166,7 +253,7 @@ export function MenuTree({
     return () => {
       cancelled = true;
     };
-  }, [token]);
+  }, [token, companyId]);
 
   const toggle = useCallback((menuid: string) => {
     setExpanded((prev) => {
@@ -204,6 +291,71 @@ export function MenuTree({
     }
     return `${stats.active}/${stats.total} menu đang bật · ${stats.mapped} đã map`;
   }, [stats]);
+
+  /**
+   * Ghi chú trạng thái dữ liệu — chỉ hiện khi cần, không làm rối giao diện.
+   *
+   * - Đang đồng bộ nền → "Đang cập nhật…"
+   * - Đang hiện cache → "Dữ liệu lưu sẵn <thời gian>" (người dùng biết có thể cũ)
+   * - Bình thường → không hiện gì
+   */
+  // Tính trong state + effect, KHÔNG gọi Date.now() trong render/useMemo
+  // (lint react-hooks/purity cấm hàm impure — bài học từ ô OTP).
+  const [statusNote, setStatusNote] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    function describe(): string | null {
+      if (syncing) {
+        return 'Đang cập nhật menu…';
+      }
+
+      if (!fromCache) {
+        return null;
+      }
+
+      if (!syncedAtMs) {
+        return 'Đang dùng menu lưu sẵn trên máy';
+      }
+
+      const minutes = Math.max(1, Math.round((Date.now() - syncedAtMs) / 60000));
+
+      if (minutes < 60) {
+        return `Menu lưu sẵn ${minutes} phút trước`;
+      }
+
+      const hours = Math.round(minutes / 60);
+
+      if (hours < 24) {
+        return `Menu lưu sẵn ${hours} giờ trước`;
+      }
+
+      return `Menu lưu sẵn ${Math.round(hours / 24)} ngày trước`;
+    }
+
+    // IIFE + cờ `cancelled`: pattern của useAuth, tránh setState đồng bộ
+    // trong thân effect (rule react-hooks/set-state-in-effect).
+    (async () => {
+      if (cancelled) {
+        return;
+      }
+
+      setStatusNote(describe());
+    })();
+
+    // Cập nhật mỗi phút để "5 phút trước" không đứng im khi màn mở lâu.
+    const timer = setInterval(() => {
+      if (!cancelled) {
+        setStatusNote(describe());
+      }
+    }, 60000);
+
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [syncing, fromCache, syncedAtMs]);
 
   function renderNode(node: MenuNode, depth: number) {
     const hasChildren = Boolean(node.children?.length);
@@ -311,6 +463,12 @@ export function MenuTree({
         {isDrawer && summary ? (
           <Text style={styles.drawerSummary}>{summary}</Text>
         ) : null}
+
+        {/*
+          Badge trạng thái cache — cho người dùng biết dữ liệu có thể cũ.
+          Chỉ hiện khi ĐANG hiện dữ liệu SQLite và không đồng bộ được.
+        */}
+        {statusNote ? <Text style={styles.statusNote}>{statusNote}</Text> : null}
       </View>
 
       {loading ? (
@@ -464,6 +622,13 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.md,
     fontSize: fontSize.sm,
     color: colors.onSurface,
+  },
+  statusNote: {
+    fontSize: fontSize.xs,
+    color: colors.secondary,
+    marginTop: spacing.xs,
+    paddingHorizontal: spacing.xs,
+    fontStyle: 'italic',
   },
   drawerSummary: {
     fontSize: fontSize.xs,

@@ -14,6 +14,7 @@
  * dùng localStorage — xem src/api/tokenStorage.ts để biết lý do.
  */
 
+import { Platform } from 'react-native';
 import {
   createContext,
   useCallback,
@@ -29,6 +30,33 @@ import { ApiRequestError } from '@/api/client';
 import { setApiContext } from '@/api/context';
 import { deleteItem, getItem, setItem } from '@/api/tokenStorage';
 import { isTwoFactorChallenge, type AuthUser, type Company } from '@/api/types';
+
+/** Nạp lớp SQLite động — tránh kéo wasm vào bundle web (xem src/storage/menuStore.ts). */
+async function closeSqliteDatabase(companyId: string | null): Promise<void> {
+  if (Platform.OS === 'web') {
+    return;
+  }
+
+  try {
+    const { closeDatabase } = await import('@/storage/db');
+    await closeDatabase(companyId);
+  } catch {
+    // Không mở được / đã đóng — bỏ qua.
+  }
+}
+
+async function closeAllSqliteDatabases(): Promise<void> {
+  if (Platform.OS === 'web') {
+    return;
+  }
+
+  try {
+    const { closeAllDatabases } = await import('@/storage/db');
+    await closeAllDatabases();
+  } catch {
+    // bỏ qua
+  }
+}
 
 const TOKEN_KEY = 'portal_app_token';
 const COMPANY_KEY = 'portal_app_company_id';
@@ -312,6 +340,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setError(null);
     // Đăng xuất giữa lúc đang 2FA -> huỷ challenge, không để sót trạng thái.
     setTwoFactorChallenge(null);
+    // Đóng toàn bộ SQLite — dữ liệu menu/danh mục gắn với phiên đăng nhập.
+    await closeAllSqliteDatabases();
   }, [token]);
 
   const selectCompany = useCallback(
@@ -319,10 +349,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (!companies.some((item) => item.ma_cty === company.ma_cty)) {
         return;
       }
+      // Đóng DB của công ty CŨ trước khi đổi — tránh giữ handle đọc dữ liệu
+      // công ty trước, và giải phóng bộ nhớ.
+      await closeSqliteDatabase(companyId);
+
       await setItem(COMPANY_KEY, company.ma_cty);
       setCompanyId(company.ma_cty);
     },
-    [companies],
+    [companies, companyId],
   );
 
   const setYear = useCallback(async (nextYear: number) => {

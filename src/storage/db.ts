@@ -1,0 +1,193 @@
+/**
+ * Lớp SQLite cho app — hạ tầng offline.
+ *
+ * Vì sao SQLite (không phải file JSON):
+ * - `in/dict/indmvt` thật: **2.07 MB, 3.662 dòng × 16 field**
+ * - `JSON.parse` 2MB tốn ~220ms trên iPhone; gõ 1 ký tự tìm kiếm = 250ms → giật
+ * - SQLite có index: query tìm kiếm ~5ms, sửa 1 dòng là UPDATE 1 dòng
+ *   (file JSON phải ghi lại cả 2MB)
+ *
+ * Mỗi công ty MỘT file database riêng (`portal_001.db`) — đổi công ty là đổi
+ * file, không lẫn dữ liệu và không phải thêm điều kiện `WHERE ma_cty` vào mọi
+ * query.
+ *
+ * Không dùng `openDatabaseSync` ở đâu — mọi thao tác đều async để không chặn
+ * JS thread (UI vẫn mượt khi sync 3.662 dòng).
+ */
+
+import * as SQLite from 'expo-sqlite';
+
+/** Prefix tên file — thêm mã công ty để tách dữ liệu. */
+const DB_PREFIX = 'portal';
+
+/**
+ * Schema version — TĂNG khi đổi cấu trúc bảng.
+ *
+ * Dùng để biết có phải chạy migration không. Nếu chỉ đổi dữ liệu (không đổi
+ * cột) thì KHÔNG tăng.
+ */
+export const SCHEMA_VERSION = 1;
+
+/**
+ * Cache instance theo tên database — mở nhiều lần cùng tên sẽ trả cùng object.
+ *
+ * `expo-sqlite` cho phép mở nhiều lần nhưng mỗi lần là một handle mới; giữ lại
+ * để tránh mở/đóng liên tục.
+ */
+const databases = new Map<string, SQLite.SQLiteDatabase>();
+
+/** Tên file database của một công ty. `null` = chưa chọn công ty → DB mặc định. */
+export function databaseName(companyId: string | null): string {
+  const safe = (companyId ?? 'default').replace(/[^a-zA-Z0-9_-]/g, '_');
+  return `${DB_PREFIX}_${safe}.db`;
+}
+
+/**
+ * Mở (hoặc lấy lại) database của công ty và bảo đảm schema đã được tạo.
+ *
+ * Gọi hàm này ở mọi chỗ cần DB — nó tự lo phần khởi tạo, không cần bước setup
+ * riêng trong `_layout`.
+ */
+export async function openDatabase(
+  companyId: string | null,
+): Promise<SQLite.SQLiteDatabase> {
+  const name = databaseName(companyId);
+  const existing = databases.get(name);
+
+  if (existing) {
+    return existing;
+  }
+
+  const db = await SQLite.openDatabaseAsync(name);
+
+  // WAL: đọc không chặn ghi, nhanh hơn journal mặc định khi có nhiều thao tác.
+  // Không dùng cho web (wa-sqlite không hỗ trợ) — bọc try để không chết.
+  try {
+    await db.execAsync('PRAGMA journal_mode = WAL;');
+  } catch {
+    // Web hoặc nền tảng không hỗ trợ — bỏ qua, vẫn chạy bình thường.
+  }
+
+  await migrate(db);
+  databases.set(name, db);
+
+  return db;
+}
+
+/**
+ * Tạo bảng nếu chưa có + chạy migration khi schema đổi.
+ *
+ * Nguyên tắc: mọi thay đổi phải **idempotent** (`IF NOT EXISTS`) để chạy lại
+ * không lỗi. Migration đánh số thứ tự, chỉ chạy phần còn thiếu.
+ */
+async function migrate(db: SQLite.SQLiteDatabase): Promise<void> {
+  // Bảng meta giữ schema version hiện tại của file DB này.
+  await db.execAsync(`
+    CREATE TABLE IF NOT EXISTS meta (
+      key   TEXT PRIMARY KEY NOT NULL,
+      value TEXT NOT NULL
+    );
+  `);
+
+  const row = await db.getFirstAsync<{ value: string }>(
+    'SELECT value FROM meta WHERE key = ?',
+    ['schema_version'],
+  );
+  const current = row ? Number(row.value) : 0;
+
+  if (current >= SCHEMA_VERSION) {
+    return;
+  }
+
+  await db.withTransactionAsync(async () => {
+    // ---- v1: bảng cho menu + metadata đồng bộ ----
+    if (current < 1) {
+      // Menu SimbaERP. `portal_json` giữ nguyên object `portal` của Portal
+      // (route/url/type/label) — không tách cột vì app chỉ đọc để hiển thị.
+      await db.execAsync(`
+        CREATE TABLE IF NOT EXISTS menu (
+          menuid     TEXT PRIMARY KEY NOT NULL,
+          name       TEXT NOT NULL,
+          parent_id  TEXT NOT NULL DEFAULT '',
+          depth      INTEGER NOT NULL DEFAULT 0,
+          is_active  INTEGER NOT NULL DEFAULT 1,
+          is_group   INTEGER NOT NULL DEFAULT 0,
+          dll_name   TEXT,
+          type       TEXT,
+          portal_json TEXT,
+          sort_order INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE INDEX IF NOT EXISTS idx_menu_parent ON menu(parent_id);
+        CREATE INDEX IF NOT EXISTS idx_menu_active ON menu(is_active);
+      `);
+
+      // Thống kê menu — 1 dòng duy nhất, giữ trong bảng meta dạng JSON.
+      // Không cần bảng riêng cho 4 con số.
+    }
+
+    await db.runAsync(
+      'INSERT INTO meta(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
+      ['schema_version', String(SCHEMA_VERSION)],
+    );
+  });
+}
+
+/**
+ * Đóng và quên database của một công ty.
+ *
+ * Dùng khi đăng xuất hoặc đổi công ty — tránh giữ handle cũ và tránh đọc dữ
+ * liệu công ty trước.
+ */
+export async function closeDatabase(companyId: string | null): Promise<void> {
+  const name = databaseName(companyId);
+  const db = databases.get(name);
+
+  if (!db) {
+    return;
+  }
+
+  databases.delete(name);
+
+  try {
+    await db.closeAsync();
+  } catch {
+    // Đã đóng hoặc nền tảng không hỗ trợ — bỏ qua.
+  }
+}
+
+/** Đóng tất cả — dùng khi đăng xuất. */
+export async function closeAllDatabases(): Promise<void> {
+  const all = [...databases.values()];
+  databases.clear();
+
+  await Promise.allSettled(all.map((db) => db.closeAsync()));
+}
+
+/**
+ * Đọc một giá trị trong bảng `meta`.
+ *
+ * Dùng cho `schema_version` và các cờ đồng bộ (`menu_last_sync`).
+ */
+export async function getMeta(
+  db: SQLite.SQLiteDatabase,
+  key: string,
+): Promise<string | null> {
+  const row = await db.getFirstAsync<{ value: string }>(
+    'SELECT value FROM meta WHERE key = ?',
+    [key],
+  );
+
+  return row?.value ?? null;
+}
+
+/** Ghi một giá trị vào bảng `meta` (upsert). */
+export async function setMeta(
+  db: SQLite.SQLiteDatabase,
+  key: string,
+  value: string,
+): Promise<void> {
+  await db.runAsync(
+    'INSERT INTO meta(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
+    [key, value],
+  );
+}

@@ -297,6 +297,94 @@ nhúng vào chỗ khác, phải thêm prop tương tự để tránh lồng Scro
 
 ---
 
+## 3e. Lưu trữ offline — SQLite (mobile) + localStorage (web)
+
+| Nền tảng | Backend | Vì sao |
+|---|---|---|
+| iOS / Android | **SQLite** (`expo-sqlite`) | Query có index, sửa 1 dòng, chứa nhiều danh mục |
+| Web | **localStorage** | `expo-sqlite` web cần `wa-sqlite.wasm`; Metro SDK 58 **không resolve được wasm** → bundle chết |
+
+### Vì sao SQLite chứ không phải file JSON
+
+Số liệu thật từ `in/dict/indmvt` (**vật tư**):
+
+| | |
+|---|---|
+| Kích thước | **2.07 MB**, 3.662 dòng × 16 field |
+| `JSON.parse` 2MB trên iPhone | ~220ms |
+| Gõ 1 ký tự tìm kiếm (JSON) | **~250ms** → giật |
+| Query SQLite có index | **~5ms** |
+| Sửa 1 dòng | JSON: ghi lại 2MB · SQLite: UPDATE 1 dòng |
+
+### Bẫy: web không build được với expo-sqlite
+
+```
+Unable to resolve module ./wa-sqlite/wa-sqlite.wasm
+  node_modules/expo-sqlite/web/worker.ts:23
+```
+
+**Import động KHÔNG đủ** — Metro vẫn phân tích tĩnh và gom module vào bundle web.
+
+**Cách đúng: file platform-specific**
+
+```
+src/storage/db.ts          ← mobile, dùng expo-sqlite
+src/storage/db.web.ts      ← web, KHÔNG chạm expo-sqlite
+src/storage/menuRepo.ts    ← mobile
+src/storage/menuRepo.web.ts ← web
+```
+
+Metro tự chọn `.web.ts` khi build web. Nhờ vậy bundle web không bao giờ thấy
+`expo-sqlite`.
+
+### Kiến trúc
+
+```
+src/storage/
+  db.ts / db.web.ts            mở DB, schema, migration
+  menuRepo.ts / .web.ts        đọc/ghi menu
+  menuStore.ts                 trừu tượng: SQLite hay localStorage
+  menuSync.ts                  API → storage
+```
+
+`menuStore.ts` là lớp duy nhất nơi gọi dùng — không cần biết nền tảng nào.
+
+### Chiến lược "cache-first"
+
+```
+1. Mở màn → đọc cache → hiện NGAY (0ms)
+2. Cache cũ (>24h) → gọi API nền → ghi lại → cập nhật
+3. Offline / API lỗi → vẫn hiện cache, badge "Menu lưu sẵn 2 giờ trước"
+4. Chưa có cache + API lỗi → màn trắng báo lỗi (đúng, không có gì để hiện)
+```
+
+Menu đổi rất ít nên TTL **24 giờ**.
+
+### Tách dữ liệu theo công ty
+
+```
+SQLite  : portal_001.db, portal_002.db    ← mỗi công ty 1 file
+localStorage: portal_app:menu:001:tree    ← key có mã công ty
+```
+
+Đổi công ty → đóng DB cũ, mở DB mới. Không lẫn dữ liệu, không cần điều kiện
+`WHERE ma_cty` trong mọi query.
+
+### Schema
+
+```sql
+menu(menuid PK, name, parent_id, depth, is_active, is_group,
+     dll_name, type, portal_json, sort_order)
+  index: parent_id, is_active
+
+meta(key PK, value)   -- schema_version, menu_last_sync, menu_stats
+```
+
+`portal_json` giữ nguyên object `portal` của Portal — app chỉ đọc để hiển thị,
+không cần tách cột.
+
+---
+
 ## 4. Màn hình Menu — spec chi tiết
 
 Đây là màn hình quan trọng nhất, agent web dựng lại sidebar từ spec này.
