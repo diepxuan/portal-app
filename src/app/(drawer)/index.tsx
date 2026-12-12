@@ -8,16 +8,15 @@
  * KHÔNG hiển thị số liệu giả.
  */
 
-import { Redirect, router } from 'expo-router';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Redirect } from 'expo-router';
+import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { PrimaryButton } from '@/components/PrimaryButton';
 import { useAuth } from '@/hooks/useAuth';
 import { colors, fontSize, fontWeight, radius, spacing } from '@/tokens';
 
 export default function HomeScreen() {
-  const { user, restoring, companyId, companies, year, signOut } = useAuth();
+  const { user, restoring } = useAuth();
 
   // Đọc secure store là async — chưa biết trạng thái thì chưa được điều hướng.
   if (restoring) {
@@ -33,49 +32,13 @@ export default function HomeScreen() {
     return <Redirect href="/login" />;
   }
 
-  const company = companies.find((item) => item.ma_cty === companyId);
-
   return (
     <SafeAreaView style={styles.safe}>
       <ScrollView contentContainerStyle={styles.content}>
-        {/* Header: chỉ tên + email, không có dòng thương hiệu. */}
-        <View style={styles.header}>
-          <Text style={styles.title}>{user.name}</Text>
-          <Text style={styles.subtitle}>{user.email}</Text>
-        </View>
-
-        <View style={styles.card}>
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => router.push('/company')}
-            style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
-          >
-            <Text style={styles.rowLabel}>Công ty</Text>
-            <View style={styles.rowRight}>
-              <Text style={styles.rowValue} numberOfLines={1}>
-                {company ? `${company.ten_cty} (${company.ma_cty})` : '—'}
-              </Text>
-              <Text style={styles.chevron}>›</Text>
-            </View>
-          </Pressable>
-
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => router.push('/year')}
-            style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
-          >
-            <Text style={styles.rowLabel}>Năm</Text>
-            <View style={styles.rowRight}>
-              <Text style={styles.rowValue}>{year}</Text>
-              <Text style={styles.chevron}>›</Text>
-            </View>
-          </Pressable>
-        </View>
-
         {/*
-          Trang chủ là DASHBOARD — chỗ dành cho thông báo/số liệu sau này.
-          Hiện chưa có dữ liệu nên chỉ báo rõ đây là dashboard, KHÔNG hiện số
-          liệu giả (AGENTS.md §1). Menu nằm ở ngăn kéo, không nhúng vào đây.
+          Dashboard: CHỈ card này. Tên/email + Công ty/Năm đã chuyển sang ngăn
+          kéo menu (WorkContext) — trang chủ để trống cho thông báo/số liệu sau
+          này. Không hiện số liệu giả (AGENTS.md §1).
         */}
         <View style={styles.card}>
           <Text style={styles.cardTitle}>Bảng điều khiển</Text>
@@ -87,7 +50,6 @@ export default function HomeScreen() {
           </Text>
         </View>
 
-        <PrimaryButton label="Đăng xuất" onPress={signOut} />
       </ScrollView>
     </SafeAreaView>
   );
@@ -113,18 +75,6 @@ const styles = StyleSheet.create({
     padding: spacing.xl,
     gap: spacing.lg,
   },
-  header: {
-    gap: spacing.xs,
-  },
-  title: {
-    fontSize: fontSize['2xl'],
-    fontWeight: fontWeight.semibold,
-    color: colors.onSurface,
-  },
-  subtitle: {
-    fontSize: fontSize.sm,
-    color: colors.secondary,
-  },
   card: {
     backgroundColor: colors.surface,
     borderRadius: radius.lg,
@@ -132,25 +82,6 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     padding: spacing.lg,
     gap: spacing.sm,
-  },
-  row: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    gap: spacing.md,
-  },
-  rowPressed: {
-    backgroundColor: colors.neutral,
-  },
-  rowRight: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    flexShrink: 1,
-  },
-  chevron: {
-    fontSize: fontSize.lg,
-    color: colors.secondary,
   },
   cardTitle: {
     fontSize: fontSize.xs,
@@ -163,16 +94,5 @@ const styles = StyleSheet.create({
     fontSize: fontSize.sm,
     color: colors.onSurface,
     lineHeight: 20,
-  },
-  rowLabel: {
-    fontSize: fontSize.sm,
-    color: colors.secondary,
-  },
-  rowValue: {
-    fontSize: fontSize.sm,
-    fontWeight: fontWeight.medium,
-    color: colors.onSurface,
-    flexShrink: 1,
-    textAlign: 'right',
   },
 });

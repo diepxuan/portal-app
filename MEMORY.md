@@ -550,6 +550,21 @@ cuối). Không hardcode 59/47/20 — khác nhau theo máy.
 `for f in $(find src/app -name "*.tsx"); do echo "$f: $(grep -c 'SafeAreaView\|useSafeAreaInsets' "$f")"; done`
 File trả 0 mà là màn hình → thiếu safe area.
 
+### 5.0a19. Ngữ cảnh chuyển từ dashboard sang drawer (2026-12-12)
+
+Sếp đổi bố cục: mọi thứ về ngữ cảnh dồn vào ngăn kéo, dashboard chỉ còn 1 card.
+
+| Trước | Sau |
+|---|---|
+| Dashboard: tên/email + Công ty/Năm + Đăng xuất | Dashboard: **chỉ card "Bảng điều khiển"** |
+| Drawer: tiêu đề + menu | Drawer: tiêu đề → **ngữ cảnh** → **menu (giữa)** → **Đăng xuất (cuối)** |
+
+**Mẹo bố cục:** chỉ `menuWrap` đặt `flex: 1` → menu tự chiếm khoảng trống giữa,
+ngữ cảnh và đăng xuất bám mép. Không cần `justifyContent: 'space-between'`.
+
+Tách `components/WorkContext.tsx` (tên/email + Công ty/Năm) để dùng lại được
+nhiều nơi: `<WorkContext />` hoặc `<WorkContext hideIdentity />`.
+
 ### 5.0b. `.bashrc` vô dụng với shell non-interactive
 
 Môi trường này chạy `bash -c` (`$-` = `hBc`, không có `i`), nên `~/.bashrc` KHÔNG được
