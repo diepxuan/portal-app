@@ -241,27 +241,31 @@ phải ai cũng biết, và trên máy to một tay khó vuốt hết mép màn 
 
 ---
 
-## 3d. Trang chủ — bố cục mới
+## 3d. Trang chủ là DASHBOARD, không phải menu
 
-Trang chủ hiển thị **menu ngay**, không cần mở drawer.
+**Trang chủ KHÔNG hiển thị menu.** Menu nằm ở ngăn kéo (drawer), mở bằng vuốt
+mép trái.
+
+Trang chủ là nơi dành cho **bảng điều khiển**: thông báo, số liệu tổng hợp,
+việc cần làm. Hiện chưa có API nghiệp vụ nên **để trống có chủ đích** — chỉ báo
+rõ đây là dashboard, KHÔNG hiện số liệu giả (AGENTS.md §1).
 
 ```
 ┌─────────────────────────────────────┐
 │ Tran Ngoc Duc                       │  20px/600 tên
 │ ductn@diepxuan.com                  │  14px gray-500
 ├─────────────────────────────────────┤
-│ Công ty   Công ty TNHH Điệp Xuân  › │  card: chọn công ty
-│ Năm                            2026 › │        chọn năm
+│ Công ty   Công ty TNHH Điệp Xuân  › │  card chọn công ty
+│ Năm                            2026 › │       chọn năm
 ├─────────────────────────────────────┤
-│ Menu                                │  18px/600
-│ 357/661 menu đang bật · 495 đã map  │  12px gray-500
-│ [ Tìm theo mã hoặc tên menu      ]  │
-│ ─────────────────────────────────── │
-│ Tổng hợp                        9 › │  cây menu mở rộng
-│ Tiền mặt, Ngân hàng             4 › │
-│ ...                                 │
+│ BẢNG ĐIỀU KHIỂN                     │  12px/600 uppercase gray-500
+│ Đây là trang dashboard — nơi hiển   │  14px gray-800
+│ thị thông báo và số liệu tổng hợp.  │
+│                                     │
+│ Hiện chưa có dữ liệu. Mở menu ở góc │
+│ trái để vào các màn hình nghiệp vụ. │
 ├─────────────────────────────────────┤
-│          [ Đăng xuất ]              │  CUỐI trang
+│          [ Đăng xuất ]              │  cuối trang
 └─────────────────────────────────────┘
 ```
 
@@ -269,27 +273,27 @@ Trang chủ hiển thị **menu ngay**, không cần mở drawer.
 
 | Bỏ | Vì sao |
 |---|---|
-| Dòng `DIEPXUAN` (eyebrow) | Thương hiệu đã có ở logo/icon, không lặp trong nội dung |
+| Dòng `DIEPXUAN` (eyebrow) | Thương hiệu đã có ở logo/icon |
 | Chữ `Xin chào,` | Chỉ hiện tên — gọn hơn |
 | Tiêu đề card `NGỮ CẢNH LÀM VIỆC` | Tự hiển nhiên từ 2 dòng Công ty/Năm |
-| Dòng `Hai giá trị này được gửi kèm...` | Chi tiết kỹ thuật, không cần cho người dùng |
-| Card `Menu` dẫn sang route riêng | Menu hiện ngay bên dưới |
-| Card `Chưa có màn hình nghiệp vụ` | Đã có menu thật |
+| Dòng `Hai giá trị này được gửi kèm...` | Chi tiết kỹ thuật |
+| Card `Menu` dẫn sang route riêng | Menu ở drawer |
 
-**Nút Đăng xuất ở CUỐI trang** — sau toàn bộ menu, không nằm giữa.
+**Nút Đăng xuất ở CUỐI trang.**
 
-**Kỹ thuật:** `MenuTree` có prop `embedded` — khi `true`, nó KHÔNG tự bọc
-`ScrollView` (tránh lồng ScrollView trong ScrollView, gây giành cử chỉ cuộn
-trên iOS). ScrollView của trang chủ cuộn toàn bộ nội dung.
+**Khi nào điền nội dung vào dashboard:** khi Portal có API báo cáo/thông báo.
+Mỗi khối mới là một card trong `styles.card`, cùng khuôn:
 
 ```tsx
-<ScrollView>
-  <Header />
-  <ContextCard />
-  <MenuTree variant="screen" embedded />
-  <PrimaryButton label="Đăng xuất" />
-</ScrollView>
+<View style={styles.card}>
+  <Text style={styles.cardTitle}>TIÊU ĐỀ KHỐI</Text>
+  <Text style={styles.cardBody}>Nội dung…</Text>
+</View>
 ```
+
+**Lưu ý kỹ thuật:** `MenuTree` **không** có prop nhúng (`embedded`). Nó luôn tự
+bọc `ScrollView` riêng vì chỉ dùng ở drawer và route `/menu`. Nếu sau này cần
+nhúng vào chỗ khác, phải thêm prop tương tự để tránh lồng ScrollView.
 
 ---
 

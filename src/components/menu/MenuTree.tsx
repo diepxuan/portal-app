@@ -78,17 +78,8 @@ export type MenuTreeVariant = 'screen' | 'drawer';
 
 export function MenuTree({
   variant = 'screen',
-  embedded = false,
 }: {
   variant?: MenuTreeVariant;
-  /**
-   * `true` khi nhúng vào màn hình đã có ScrollView (VD trang chủ).
-   *
-   * Lý do: `MenuTree` có `ScrollView` riêng để tự cuộn. Lồng ScrollView trong
-   * ScrollView trên iOS làm cử chỉ cuộn bị giành nhau, và chiều cao không xác
-   * định. Khi `embedded`, cây node được render trực tiếp để ScrollView CHA cuộn.
-   */
-  embedded?: boolean;
 }) {
   const { token } = useAuth();
   const isDrawer = variant === 'drawer';
@@ -297,13 +288,7 @@ export function MenuTree({
   }
 
   return (
-    <View
-      style={[
-        styles.container,
-        isDrawer && styles.containerDrawer,
-        embedded && styles.containerEmbedded,
-      ]}
-    >
+    <View style={[styles.container, isDrawer && styles.containerDrawer]}>
       {!isDrawer ? (
         <View style={styles.header}>
           <Text style={styles.title}>Menu</Text>
@@ -344,9 +329,6 @@ export function MenuTree({
         <View style={styles.centered}>
           <Text style={styles.centeredText}>Không có menu phù hợp.</Text>
         </View>
-      ) : embedded ? (
-        // Nhúng trong ScrollView của màn cha — không tự cuộn.
-        <View>{roots.map((node) => renderNode(node, 0))}</View>
       ) : (
         <ScrollView contentContainerStyle={styles.list}>
           {roots.map((node) => renderNode(node, 0))}
@@ -457,8 +439,6 @@ function DetailRow({
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.neutral },
   containerDrawer: { backgroundColor: colors.surface },
-  // Nhúng: cao theo nội dung, không chiếm flex để ScrollView cha cuộn được.
-  containerEmbedded: { flex: 0, backgroundColor: 'transparent' },
   header: {
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.lg,

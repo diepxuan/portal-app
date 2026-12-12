@@ -12,7 +12,6 @@ import { Redirect, router } from 'expo-router';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { MenuTree } from '@/components/menu/MenuTree';
 import { PrimaryButton } from '@/components/PrimaryButton';
 import { useAuth } from '@/hooks/useAuth';
 import { colors, fontSize, fontWeight, radius, spacing } from '@/tokens';
@@ -74,14 +73,20 @@ export default function HomeScreen() {
         </View>
 
         {/*
-          Menu hiển thị NGAY trên trang chủ, mở rộng bên dưới phần ngữ cảnh.
-          `embedded` để MenuTree không tự cuộn — ScrollView này cuộn.
+          Trang chủ là DASHBOARD — chỗ dành cho thông báo/số liệu sau này.
+          Hiện chưa có dữ liệu nên chỉ báo rõ đây là dashboard, KHÔNG hiện số
+          liệu giả (AGENTS.md §1). Menu nằm ở ngăn kéo, không nhúng vào đây.
         */}
-        <View style={styles.menuSection}>
-          <MenuTree variant="screen" embedded />
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>Bảng điều khiển</Text>
+          <Text style={styles.cardBody}>
+            Đây là trang dashboard — nơi hiển thị thông báo và số liệu tổng hợp.
+          </Text>
+          <Text style={styles.cardBody}>
+            Hiện chưa có dữ liệu. Mở menu ở góc trái để vào các màn hình nghiệp vụ.
+          </Text>
         </View>
 
-        {/* Đăng xuất ở CUỐI trang — sau khi hết menu. */}
         <PrimaryButton label="Đăng xuất" onPress={signOut} />
       </ScrollView>
     </SafeAreaView>
@@ -147,10 +152,17 @@ const styles = StyleSheet.create({
     fontSize: fontSize.lg,
     color: colors.secondary,
   },
-  menuSection: {
-    // Khối menu trên trang chủ — tách khỏi card ngữ cảnh để cây menu
-    // trải rộng hết bề ngang, không bị padding của card bóp lại.
-    gap: spacing.sm,
+  cardTitle: {
+    fontSize: fontSize.xs,
+    fontWeight: fontWeight.semibold,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+    color: colors.secondary,
+  },
+  cardBody: {
+    fontSize: fontSize.sm,
+    color: colors.onSurface,
+    lineHeight: 20,
   },
   rowLabel: {
     fontSize: fontSize.sm,
