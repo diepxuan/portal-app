@@ -2,6 +2,8 @@ import { Drawer } from 'expo-router/drawer';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { router } from 'expo-router';
+
 import { MenuTree } from '@/components/menu/MenuTree';
 import { PrimaryButton } from '@/components/PrimaryButton';
 import { WorkContext } from '@/components/WorkContext';
@@ -71,26 +73,35 @@ function DrawerPanel({ onClose }: { onClose: () => void }) {
   return (
     <View style={[styles.panel, { paddingTop: insets.top }]}>
       {/*
-        BỐ CỤC: tiêu đề → ngữ cảnh (tên/email + công ty/năm) → menu (giữa)
-        → đăng xuất (cuối).
+        BỐ CỤC: ngữ cảnh (tên/email + công ty/năm) → menu (giữa) → đăng xuất.
+
+        KHÔNG có tiêu đề "Menu" và nút "Đóng" — Sếp yêu cầu bỏ. Đóng ngăn kéo
+        bằng: vuốt sang trái, hoặc bấm ra ngoài (overlay).
 
         Menu là phần DUY NHẤT co giãn (`flex: 1`) nên chiếm hết khoảng trống
         giữa; ngữ cảnh và đăng xuất bám mép trên/dưới.
       */}
-      <View style={styles.panelHeader}>
-        <Text style={styles.panelTitle}>Menu</Text>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Đóng menu"
-          onPress={onClose}
-          style={({ pressed }) => [styles.closeButton, pressed && styles.closePressed]}
-        >
-          <Text style={styles.closeText}>Đóng</Text>
-        </Pressable>
-      </View>
-
       <View style={styles.contextWrap}>
         <WorkContext />
+      </View>
+
+      {/*
+        Lối vào các màn danh mục. Hiện chỉ có vật tư (đã làm); các danh mục
+        khác thêm dần khi có màn.
+      */}
+      <View style={styles.shortcuts}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Mở danh mục vật tư"
+          onPress={() => {
+            onClose();
+            router.push('/vat-tu');
+          }}
+          style={({ pressed }) => [styles.shortcut, pressed && styles.shortcutPressed]}
+        >
+          <Text style={styles.shortcutText}>Danh mục vật tư</Text>
+          <Text style={styles.shortcutChevron}>›</Text>
+        </Pressable>
       </View>
 
       <View style={styles.menuWrap}>
@@ -117,39 +128,34 @@ const styles = StyleSheet.create({
   panel: { flex: 1, backgroundColor: colors.surface },
   contextWrap: {
     paddingHorizontal: spacing.md,
-    paddingTop: spacing.md,
+    paddingTop: spacing.lg,
   },
+  shortcuts: {
+    paddingHorizontal: spacing.md,
+    paddingTop: spacing.sm,
+  },
+  shortcut: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+    borderRadius: radius.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.md,
+  },
+  shortcutPressed: { backgroundColor: colors.neutral },
+  shortcutText: {
+    fontSize: fontSize.sm,
+    fontWeight: fontWeight.medium,
+    color: colors.onSurface,
+  },
+  shortcutChevron: { fontSize: fontSize.lg, color: colors.secondary },
   // Menu co giãn chiếm khoảng trống giữa → luôn nằm "ở giữa" ngăn kéo.
   menuWrap: { flex: 1, marginTop: spacing.sm },
   signOutWrap: {
     paddingHorizontal: spacing.md,
     paddingTop: spacing.md,
-  },
-  panelHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.lg,
-    paddingBottom: spacing.sm,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-  },
-  panelTitle: {
-    fontSize: fontSize.xl,
-    fontWeight: fontWeight.semibold,
-    color: colors.onSurface,
-  },
-  closeButton: {
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.xs,
-    borderRadius: radius.md,
-    backgroundColor: colors.neutral,
-  },
-  closePressed: { opacity: 0.6 },
-  closeText: {
-    fontSize: fontSize.sm,
-    fontWeight: fontWeight.medium,
-    color: colors.primary,
   },
 });

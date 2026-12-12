@@ -247,9 +247,7 @@ Ngăn kéo chứa **toàn bộ ngữ cảnh làm việc**, không chỉ cây men
 
 ```
 ┌─────────────────────────────────┐
-│ Menu                      Đóng  │  1. Tiêu đề + nút đóng
-├─────────────────────────────────┤
-│ Tran Ngoc Duc                   │  2. Ngữ cảnh
+│ Tran Ngoc Duc                   │  1. Ngữ cảnh
 │ ductn@diepxuan.com              │
 │ ┌─────────────────────────────┐ │
 │ │ Công ty  Điệp Xuân (001) › │ │
@@ -268,11 +266,14 @@ Ngăn kéo chứa **toàn bộ ngữ cảnh làm việc**, không chỉ cây men
 ```
 
 | Phần | Style | Vì sao |
-|---|---|---|
-| Tiêu đề | cố định, `flex: 0` | luôn ở trên |
+|---|---|---|---|
 | Ngữ cảnh | cố định, `flex: 0` | luôn ở trên |
+| Lối vào danh mục | cố định | "Danh mục vật tư" |
 | **Menu** | **`flex: 1`** | **co giãn chiếm khoảng trống → luôn "ở giữa"** |
 | Đăng xuất | cố định, `flex: 0` + `insets.bottom` | luôn ở cuối |
+
+**KHÔNG có tiêu đề "Menu" và nút "Đóng"** — đóng bằng vuốt trái hoặc bấm ra
+ngoài overlay.
 
 **Điểm kỹ thuật:** chỉ `menuWrap` có `flex: 1`. Nhờ vậy menu chiếm hết khoảng
 trống giữa, còn ngữ cảnh và đăng xuất bám mép trên/dưới — không cần
@@ -280,8 +281,8 @@ trống giữa, còn ngữ cảnh và đăng xuất bám mép trên/dưới — 
 
 ```tsx
 <View style={[styles.panel, { paddingTop: insets.top }]}>
-  <View style={styles.panelHeader}>…</View>
   <View style={styles.contextWrap}><WorkContext /></View>
+  <View style={styles.shortcuts}>…lối vào danh mục…</View>
   <View style={styles.menuWrap}><MenuTree variant="drawer" /></View>
   <View style={[styles.signOutWrap, { paddingBottom: insets.bottom + spacing.md }]}>
     <PrimaryButton label="Đăng xuất" onPress={signOut} />
@@ -332,6 +333,72 @@ một card, chèn sau card này:
   <Text style={styles.cardBody}>Nội dung…</Text>
 </View>
 ```
+
+---
+
+## 3f. Màn hình danh mục vật tư
+
+`GET /api/v1/in/dict/indmvt` — **3.662 dòng, 2.07 MB**. Màn này chứng minh giá
+trị của SQLite.
+
+```
+┌─────────────────────────────────────┐
+│ ‹ Quay lại                          │
+│ Danh mục vật tư                     │  24px/600
+│ 170 vật tư đang dùng                │  12px gray-500
+├─────────────────────────────────────┤
+│ [ Tìm theo mã, tên hoặc part number]│
+├─────────────────────────────────────┤
+│ BCGGER13318201623                   │  12px mono gray-500
+│ Bộ chắn ga gối everon 18 20 1623    │  14px gray-800
+│                               Bộ ›  │  ĐVT 12px + chevron
+├─────────────────────────────────────┤
+│ ...                                 │
+└─────────────────────────────────────┘
+```
+
+### Số liệu thật
+
+| | |
+|---|---|
+| Tổng vật tư | **3.662** |
+| Đang dùng (`ksd=true`) | **170** |
+| Ngừng dùng | 3.492 |
+| Kích thước JSON | 2.07 MB |
+| Tìm kiếm bằng SQLite | **~5ms** |
+| Tìm kiếm bằng `JSON.parse` + filter | ~250ms |
+
+**Dòng phụ ghi "170 vật tư đang dùng"** — không phải 3.662, vì màn chỉ hiện
+vật tư `ksd = 1`. Số liệu lấy từ `COUNT(*)`, không đếm trong JS.
+
+### Bố cục
+
+| Thành phần | Spec |
+|---|---|
+| Tiêu đề | 24px / 600 / `gray-800` |
+| Dòng phụ | 12px / `gray-500` |
+| Ô tìm kiếm | như §7.1, placeholder "Tìm theo mã, tên hoặc part number" |
+| Mỗi dòng | nền `white`, viền dưới 1px `gray-200`, padding 12px 16px |
+| Mã vật tư | 12px `monospace` `gray-500` |
+| Tên vật tư | 14px `gray-800`, tối đa 2 dòng |
+| ĐVT | 12px `gray-500`, căn phải |
+| Chevron | `›` 18px `gray-500` |
+| Chạm | mở bottom sheet chi tiết |
+
+### Bottom sheet chi tiết
+
+24 dòng, nhãn 12px `gray-500` trên, giá trị 14px `gray-800` dưới. Mã/tài
+khoản dùng `monospace`. Chiều cao tối đa 80%.
+
+### Kỹ thuật
+
+| Quyết định | Lý do |
+|---|---|
+| `FlatList` phân trang 50 dòng | 2.07 MB trong RAM + re-render toàn bộ sẽ giật |
+| Debounce tìm kiếm 300ms | Không query mỗi ký tự |
+| `LIMIT 50` khi tìm kiếm | Tìm chữ "a" không trả 3.662 dòng |
+| `detail_json` cho sheet | Cột chỉ để tìm/lọc; JSON đọc ra là có đủ field |
+| Chỉ đồng bộ khi cache cũ >24h | Tránh tốn 2MB data mỗi lần mở |
 
 ---
 

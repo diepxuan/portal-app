@@ -565,6 +565,34 @@ ngữ cảnh và đăng xuất bám mép. Không cần `justifyContent: 'space-b
 Tách `components/WorkContext.tsx` (tên/email + Công ty/Năm) để dùng lại được
 nhiều nơi: `<WorkContext />` hoặc `<WorkContext hideIdentity />`.
 
+### 5.0a20. Màn vật tư + bẫy thiếu bản `.web.ts` (2026-12-12)
+
+Làm màn danh mục vật tư (PR 2 của SQLite). Dữ liệu thật: **3.662 dòng, nhưng
+chỉ 170 đang dùng** (`ksd=true`). Màn chỉ hiện `ksd=1` nên ghi "170 vật tư".
+
+**BẪY: tạo `vatTuRepo.ts` mà QUÊN `vatTuRepo.web.ts`.**
+
+Triệu chứng: web hiện "0 vật tư đang dùng", spinner quay mãi. Nguyên nhân:
+`openDatabase` ở web ném lỗi (wasm), không có dữ liệu. Phải có bản web dùng
+localStorage — CÙNG interface, Metro tự chọn theo nền tảng.
+
+**Quy tắc:** mỗi module storage mới phải có CẶP `.ts` + `.web.ts`.
+Đã có: `db`, `menuRepo`, `vatTuRepo`. Thiếu một nửa = web hỏng im lặng.
+
+Thêm `vatTuStore.ts` trừu tượng 2 backend (giống `menuStore`), và
+`vatTuSync.ts` cho API → storage.
+
+Kiến trúc cuối:
+```
+api/vatTu.ts            goi API
+api/types.ts            VatTu + 6 nhóm lồng
+storage/vatTuRepo.ts    SQLite (mobile) — index ten_vt/ma_nhvt/ma_kho/ksd
+storage/vatTuRepo.web.ts localStorage (web)
+storage/vatTuStore.ts   trưu tuong 2 backend
+storage/vatTuSync.ts    API -> storage
+app/vat-tu.tsx          man hinh: FlatList phan trang 50, debounce 300ms
+```
+
 ### 5.0b. `.bashrc` vô dụng với shell non-interactive
 
 Môi trường này chạy `bash -c` (`$-` = `hBc`, không có `i`), nên `~/.bashrc` KHÔNG được

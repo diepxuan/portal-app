@@ -193,3 +193,73 @@ export interface MenuStats {
   /** Số menu đã map được route sang Portal */
   mapped: number;
 }
+
+/**
+ * Danh mục vật tư — `GET /api/v1/in/dict/indmvt`.
+ *
+ * Cấu trúc lấy từ `Http/Resources/V1/In/Dict/IndmvtResource.php`, không tự đặt.
+ * Các nhóm lồng (quy_doi, ton_kho, tai_khoan, thue, phan_nhom, kho) giữ nguyên
+ * shape của Portal để khỏi phải map lại ở mọi nơi.
+ */
+export interface VatTuQuyDoi {
+  dvt_ban: string;
+  hs_dvtban: number;
+  dvt_mua: string;
+  hs_dvtmua: number;
+  dvdg: string | null;
+}
+
+export interface VatTuTonKho {
+  ton_kho: number;
+  gia_ton: number;
+  sl_min: number;
+  sl_max: number;
+}
+
+export interface VatTuTaiKhoan {
+  vt: string;
+  dt: string;
+  dtnb: string;
+  gv: string;
+  tl: string;
+  ck: string;
+}
+
+export interface VatTuThue {
+  ma_thue: string;
+  tinh_gt: boolean;
+  ts_nk: number;
+  ts_gtgt: number;
+  ts_xk: number;
+  ts_ttdb: number;
+}
+
+export interface VatTuPhanNhom {
+  ma_nhvt: string;
+  ma_nhvat: string;
+}
+
+export interface VatTuKho {
+  ma_kho: string;
+  ma_vitri: string;
+  co_ct: boolean;
+}
+
+export interface VatTu {
+  ma_vt: string;
+  ten_vt: string;
+  loai: string;
+  part_no: string;
+  dvt: string;
+  quy_doi: VatTuQuyDoi;
+  ton_kho: VatTuTonKho;
+  tai_khoan: VatTuTaiKhoan;
+  thue: VatTuThue;
+  phan_nhom: VatTuPhanNhom;
+  kho: VatTuKho;
+  nha_sx: string;
+  nha_pp: string;
+  nuoc_sx: string;
+  ghi_chu: string;
+  ksd: boolean;
+}
