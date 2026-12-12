@@ -336,40 +336,75 @@ một card, chèn sau card này:
 
 ---
 
-## 3f. Màn hình danh mục vật tư
+## 3f. Màn danh mục — GENERIC theo `portal.route`
 
-`GET /api/v1/in/dict/indmvt` — **3.662 dòng, 2.07 MB**. Màn này chứng minh giá
-trị của SQLite.
+**Quy tắc gốc: route app KHỚP `portal.route` của menu SimbaERP.**
+
+| Menu trả về | Route app | File |
+|---|---|---|
+| `portal.route = "in.dict.indmvt"` | `/in/dict/indmvt` | `src/app/in/dict/indmvt.tsx` |
+| `portal.url = "/simba/in/dict/indmvt"` | (bỏ `/simba`) | |
+
+Nhờ vậy: **chạm một menu item là biết mở màn nào** — không map tay, không lệch
+tên. Menu có 495 màn / 12 module / 4 kind, đặt phẳng ở `src/app/` là không
+maintain được.
+
+### Cấu trúc
 
 ```
-┌─────────────────────────────────────┐
-│ ‹ Quay lại                          │
-│ Danh mục vật tư                     │  24px/600
-│ 170 vật tư đang dùng                │  12px gray-500
-├─────────────────────────────────────┤
-│ [ Tìm theo mã, tên hoặc part number]│
-├─────────────────────────────────────┤
-│ BCGGER13318201623                   │  12px mono gray-500
-│ Bộ chắn ga gối everon 18 20 1623    │  14px gray-800
-│                               Bộ ›  │  ĐVT 12px + chevron
-├─────────────────────────────────────┤
-│ ...                                 │
-└─────────────────────────────────────┘
+src/app/
+  in/dict/indmkho.tsx      ← 5 dòng, chỉ khai báo config
+  in/dict/indmvt.tsx
+  so/dict/ardmkh.tsx
+  gl/dict/gldmtk.tsx
+  ...  (11 danh mục)
+
+src/screens/DictListScreen.tsx   ← UI DÙNG CHUNG cho mọi danh mục
+src/api/dictConfigs.ts           ← 11 config: endpoint, field mã/tên, chi tiết
+src/storage/dictRepo.ts / .web.ts
+src/storage/dictStore.ts         ← trừu tượng 2 backend
+src/storage/dictSync.ts
 ```
 
-### Số liệu thật
+**File route chỉ 5 dòng:**
 
-| | |
-|---|---|
-| Tổng vật tư | **3.662** |
-| **Đang sử dụng** (`ksd = 0`) | **3.492** |
-| Bị khoá (`ksd = 1`) | 170 |
-| Kích thước JSON | 2.07 MB |
-| Tìm kiếm bằng SQLite | **~5ms** |
-| Tìm kiếm bằng `JSON.parse` + filter | ~250ms |
+```tsx
+import { DictListScreen } from '@/screens/DictListScreen';
+import { findDictConfig } from '@/api/dictConfigs';
 
-**Dòng phụ ghi "3.492 vật tư đang sử dụng"** — không phải 3.662, vì màn chỉ
-hiện vật tư **đang dùng**. Số liệu lấy từ `COUNT(*)`, không đếm trong JS.
+const config = findDictConfig('in.dict.indmvt');
+
+export default function Screen() {
+  if (!config) return null;
+  return <DictListScreen config={config} />;
+}
+```
+
+### Thêm danh mục mới = 2 bước
+
+1. Thêm 1 object vào `DICT_CONFIGS` (`src/api/dictConfigs.ts`)
+2. Tạo file route `src/app/{module}/dict/{slug}.tsx` (copy 5 dòng trên)
+
+**Không sửa `DictListScreen`.** Danh sách trong ngăn kéo cũng tự dài ra vì sinh
+từ `DICT_CONFIGS`.
+
+### Schema `dict_entry` — MỘT bảng cho mọi danh mục
+
+```sql
+dict_entry(
+  dict_key TEXT,      -- = portal.route, vd 'in.dict.indmvt'
+  code     TEXT,      -- mã: ma_kho, ma_vt, ma_kh, tk…
+  name     TEXT,      -- tên hiển thị
+  ksd      INTEGER,   -- 0 = đang dùng, 1 = bị khoá
+  detail_json TEXT,   -- toàn bộ object API
+  sort_order INTEGER,
+  PRIMARY KEY (dict_key, code)
+)
+```
+
+**Vì sao không mỗi danh mục một bảng:** 495 màn → schema phình theo số màn.
+Chỉ 3 cột dùng để lọc/sắp xếp/tìm; phần còn lại giữ trong `detail_json` để
+bottom sheet hiện đủ field mà không phải khai báo cột cho từng danh mục.
 
 ### ⚠️ `ksd` — quy ước DỄ HIỂU NGƯỢC
 
@@ -381,45 +416,62 @@ Nguồn: Portal `docs/PROJECT_CONVENTIONS.md` §1.
 | `ksd = 1` / `true` | **BỊ KHOÁ** (disabled) |
 
 Lọc đang dùng phải là `WHERE ksd = 0` — **KHÔNG phải** `ksd = 1`.
-Nhãn hiển thị: `ksd ? 'Đã khoá sử dụng' : 'Đang sử dụng'`.
+Nhãn: `ksd ? 'Đã khoá sử dụng' : 'Đang sử dụng'`.
 
-Portal ghi rõ: *"Không hiểu `ksd = 1` là active, không hỏi lại."* Form Portal
-cũng đặt label checkbox là **"Khóa sử dụng"**.
+Portal ghi rõ: *"Không hiểu `ksd = 1` là active, không hỏi lại."*
 
-Áp dụng cho MỌI danh mục có `ksd`: vật tư, khách hàng, kho, tài khoản…
+**Danh mục KHÔNG có `ksd`** (vd `co.dict.codmbom`): đặt `hasKsd: false` trong
+config, nếu không lọc `ksd = 0` sẽ ra **rỗng** vì field không tồn tại.
 
-### Bố cục
+### 11 danh mục hiện có — số liệu thật
 
-| Thành phần | Spec |
-|---|---|
-| Tiêu đề | 24px / 600 / `gray-800` |
-| Dòng phụ | 12px / `gray-500` |
-| Ô tìm kiếm | như §7.1, placeholder "Tìm theo mã, tên hoặc part number" |
-| Mỗi dòng | nền `white`, viền dưới 1px `gray-200`, padding 12px 16px |
-| Mã vật tư | 12px `monospace` `gray-500` |
-| Tên vật tư | 14px `gray-800`, tối đa 2 dòng |
-| ĐVT | 12px `gray-500`, căn phải |
-| Chevron | `›` 18px `gray-500` |
-| Chạm | mở bottom sheet chi tiết |
+| `portal.route` | Tổng | Đang dùng |
+|---|---:|---:|
+| `in.dict.indmkho` | 19 | 16 |
+| `in.dict.indmvt` | 3.662 | **3.492** |
+| `so.dict.ardmkh` | 665 | 641 |
+| `po.dict.ardmkh` | 96 | 73 |
+| `ca.dict.ardmkh` | 27 | 22 |
+| `so.dict.ardmplkh` | 20 | 20 |
+| `po.dict.podmcp` | 3 | 3 |
+| `gl.dict.gldmtk` | 154 | 154 |
+| `co.dict.codmbom` | 7 | 7 (không có `ksd`) |
+| `so.dict.ardmnhkh` | 0 | chưa phát sinh |
+| `ca.dict.cadmku` | 0 | chưa phát sinh |
 
-### Bottom sheet chi tiết
+### Bố cục màn danh mục
 
-24 dòng, nhãn 12px `gray-500` trên, giá trị 14px `gray-800` dưới. Mã/tài
-khoản dùng `monospace`. Chiều cao tối đa 80%.
+Giống nhau cho mọi danh mục — chỉ khác tiêu đề và danh sách field chi tiết:
+
+```
+┌─────────────────────────────────────┐
+│ ‹ Quay lại                          │
+│ {config.title}                      │  24px/600
+│ {N} đang sử dụng                    │  12px gray-500
+├─────────────────────────────────────┤
+│ [ Tìm theo mã hoặc tên            ] │
+├─────────────────────────────────────┤
+│ {code}                              │  12px mono gray-500
+│ {name}                        {side} ›│  14px gray-800
+└─────────────────────────────────────┘
+```
+
+`sideField` hiện bên phải (ĐVT với vật tư, trống với danh mục khác).
 
 ### Kỹ thuật
 
 | Quyết định | Lý do |
 |---|---|
-| `FlatList` phân trang 50 dòng | 2.07 MB trong RAM + re-render toàn bộ sẽ giật |
-| Debounce tìm kiếm 300ms | Không query mỗi ký tự |
+| `FlatList` phân trang **50 dòng** | 3.662 dòng + 2.07 MB trong RAM sẽ giật |
+| Debounce tìm kiếm **300ms** | Không query mỗi ký tự |
 | `LIMIT 50` khi tìm kiếm | Tìm chữ "a" không trả 3.662 dòng |
-| `detail_json` cho sheet | Cột chỉ để tìm/lọc; JSON đọc ra là có đủ field |
-| Chỉ đồng bộ khi cache cũ >24h | Tránh tốn 2MB data mỗi lần mở |
+| `detail_json` cho sheet | Cột chỉ để tìm/lọc |
+| Đồng bộ theo từng danh mục | `indmvt` 2 MB không chặn `indmkho` 19 dòng |
+| Chỉ sync khi cache cũ >24h | Tránh tốn data |
 
 ---
 
-## 4. Màn hình Menu — spec chi tiết
+## 4. Màn hình Menu — spec chi tiết## 4. Màn hình Menu — spec chi tiết
 
 Đây là màn hình quan trọng nhất, agent web dựng lại sidebar từ spec này.
 

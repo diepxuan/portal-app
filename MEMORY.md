@@ -610,6 +610,39 @@ storage/vatTuSync.ts    API -> storage
 app/vat-tu.tsx          man hinh: FlatList phan trang 50, debounce 300ms
 ```
 
+### 5.0a21. Route app PHẢI khớp `portal.route` — không đặt phẳng (2026-12-12)
+
+Sếp phê bình đúng: em đặt `src/app/vat-tu.tsx` phẳng, trong khi menu trả
+`portal.route = "in.dict.indmvt"` và `portal.url = "/simba/in/dict/indmvt"`.
+
+Menu có **495 màn / 12 module / 4 kind** (so 89, gl 76, po 74, in 48…). Đặt
+phẳng 495 file là không maintain được.
+
+**Quy tắc từ nay:** route app KHỚP `portal.route` với dấu `.` → `/`:
+```
+portal.route = in.dict.indmvt  ->  src/app/in/dict/indmvt.tsx
+                                   route /in/dict/indmvt
+```
+
+**Kiến trúc generic** (11 danh mục):
+- `api/dictConfigs.ts` — 11 config: key (= portal.route), endpoint, codeField,
+  nameField, hasKsd, sideField, details[]
+- `screens/DictListScreen.tsx` — UI DÙNG CHUNG, không viết 11 màn riêng
+- `storage/dictRepo.ts` + `.web.ts` — MỘT bảng `dict_entry` cho mọi danh mục
+- 11 file route, mỗi file 5 dòng
+
+Thêm danh mục mới = thêm 1 config + 1 file route 5 dòng. KHÔNG sửa screen.
+
+**Schema `dict_entry`:** `(dict_key, code)` PK, `name`, `ksd`, `detail_json`,
+`sort_order`. Một bảng thay vì mỗi danh mục một bảng — vì schema sẽ phình theo
+số màn (495).
+
+**`hasKsd: false`** cho danh mục không có trường `ksd` (vd `co.dict.codmbom`)
+— nếu lọc `ksd = 0` sẽ ra RỖNG.
+
+Đã verify cả 11: 10 danh mục có dữ liệu, 2 chưa phát sinh (`ardmnhkh`,
+`cadmku`). Drawer hiện đủ 11/11 mục, sinh từ config.
+
 ### 5.0b. `.bashrc` vô dụng với shell non-interactive
 
 Môi trường này chạy `bash -c` (`$-` = `hBc`, không có `i`), nên `~/.bashrc` KHÔNG được
