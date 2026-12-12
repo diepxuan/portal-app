@@ -8,7 +8,7 @@
  * KHÔNG hiển thị số liệu giả.
  */
 
-import { Redirect } from 'expo-router';
+import { Redirect, useNavigation } from 'expo-router';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -17,6 +17,11 @@ import { colors, fontSize, fontWeight, radius, spacing } from '@/tokens';
 
 export default function HomeScreen() {
   const { user, restoring } = useAuth();
+  // TAM
+  const nav = useNavigation() as unknown as { openDrawer?: () => void };
+  if (typeof window !== 'undefined' && window.location.search.includes('open=1')) {
+    setTimeout(() => nav.openDrawer?.(), 1200);
+  }
 
   // Đọc secure store là async — chưa biết trạng thái thì chưa được điều hướng.
   if (restoring) {
