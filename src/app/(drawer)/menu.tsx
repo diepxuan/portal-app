@@ -8,16 +8,19 @@
  * nguồn — không lặp code, không lệch hành vi.
  */
 
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { MenuTree } from '@/components/menu/MenuTree';
 import { colors } from '@/tokens';
 
 export default function MenuScreen() {
   return (
-    <View style={styles.safe}>
+    // `SafeAreaView` BẮT BUỘC: đây là màn hình đầy đủ, không có thanh điều
+    // hướng nào che. Thiếu nó, tiêu đề "Menu" và ô tìm kiếm bị tai thỏ che.
+    <SafeAreaView style={styles.safe}>
       <MenuTree variant="screen" />
-    </View>
+    </SafeAreaView>
   );
 }
 

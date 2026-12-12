@@ -528,6 +528,28 @@ Build macOS thất bại ngay, không tới bước compile.
 `npx expo-modules-autolinking search` vẫn tìm thấy `expo-sqlite` → module vẫn
 được autolink bình thường, không cần plugin.
 
+### 5.0a18. Safe area: drawer và /menu bị tai thỏ che (2026-12-12)
+
+Sếp báo: trong ngăn kéo, chữ "Menu" và nút "Đóng" bị tai thỏ chặn.
+
+**Hai lỗi cùng lúc:**
+1. `DrawerPanel` dùng `<View>` — drawer KHÔNG có `SafeAreaView` tự động vì nó
+   là lớp phủ, không phải màn hình → phải cộng `insets.top` thủ công.
+2. Route `/menu` cũng dùng `<View style={styles.safe}>` thay `SafeAreaView`.
+
+**Quy tắc:**
+| Loại | Dùng |
+|---|---|
+| Màn hình đầy đủ (route) | `SafeAreaView` |
+| Lớp phủ (drawer, sheet) | `useSafeAreaInsets()` + padding |
+
+Lớp phủ phải cộng CẢ `insets.top` và `insets.bottom` (home indicator che item
+cuối). Không hardcode 59/47/20 — khác nhau theo máy.
+
+Đã ghi `docs/UI-STYLE.md` §8a + §9 mục 8,9. Checklist rà:
+`for f in $(find src/app -name "*.tsx"); do echo "$f: $(grep -c 'SafeAreaView\|useSafeAreaInsets' "$f")"; done`
+File trả 0 mà là màn hình → thiếu safe area.
+
 ### 5.0b. `.bashrc` vô dụng với shell non-interactive
 
 Môi trường này chạy `bash -c` (`$-` = `hBc`, không có `i`), nên `~/.bashrc` KHÔNG được

@@ -1,5 +1,6 @@
 import { Drawer } from 'expo-router/drawer';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { MenuTree } from '@/components/menu/MenuTree';
 import { colors, fontSize, fontWeight, radius, spacing } from '@/tokens';
@@ -53,8 +54,18 @@ export default function DrawerLayout() {
  * một tay khó vuốt hết màn hình.
  */
 function DrawerPanel({ onClose }: { onClose: () => void }) {
+  /*
+   * Drawer KHÔNG phải màn hình — nó phủ lên màn hình nên KHÔNG có SafeAreaView
+   * tự động. Phải cộng `insets.top` thủ công, nếu không tiêu đề "Menu" và nút
+   * "Đóng" bị tai thỏ (Dynamic Island) che mất.
+   *
+   * Dùng `useSafeAreaInsets` thay `SafeAreaView` vì panel cần nền trắng tràn
+   * xuống đáy (SafeAreaView sẽ chừa viền trên và dưới, lộ nền màn hình).
+   */
+  const insets = useSafeAreaInsets();
+
   return (
-    <View style={styles.panel}>
+    <View style={[styles.panel, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
       <View style={styles.panelHeader}>
         <Text style={styles.panelTitle}>Menu</Text>
         <Pressable
