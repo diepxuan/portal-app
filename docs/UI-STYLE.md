@@ -241,6 +241,62 @@ phải ai cũng biết, và trên máy to một tay khó vuốt hết mép màn 
 
 ---
 
+## 3d. Trang chủ là DASHBOARD, không phải menu
+
+**Trang chủ KHÔNG hiển thị menu.** Menu nằm ở ngăn kéo (drawer), mở bằng vuốt
+mép trái.
+
+Trang chủ là nơi dành cho **bảng điều khiển**: thông báo, số liệu tổng hợp,
+việc cần làm. Hiện chưa có API nghiệp vụ nên **để trống có chủ đích** — chỉ báo
+rõ đây là dashboard, KHÔNG hiện số liệu giả (AGENTS.md §1).
+
+```
+┌─────────────────────────────────────┐
+│ Tran Ngoc Duc                       │  20px/600 tên
+│ ductn@diepxuan.com                  │  14px gray-500
+├─────────────────────────────────────┤
+│ Công ty   Công ty TNHH Điệp Xuân  › │  card chọn công ty
+│ Năm                            2026 › │       chọn năm
+├─────────────────────────────────────┤
+│ BẢNG ĐIỀU KHIỂN                     │  12px/600 uppercase gray-500
+│ Đây là trang dashboard — nơi hiển   │  14px gray-800
+│ thị thông báo và số liệu tổng hợp.  │
+│                                     │
+│ Hiện chưa có dữ liệu. Mở menu ở góc │
+│ trái để vào các màn hình nghiệp vụ. │
+├─────────────────────────────────────┤
+│          [ Đăng xuất ]              │  cuối trang
+└─────────────────────────────────────┘
+```
+
+**Các thay đổi so với bản cũ:**
+
+| Bỏ | Vì sao |
+|---|---|
+| Dòng `DIEPXUAN` (eyebrow) | Thương hiệu đã có ở logo/icon |
+| Chữ `Xin chào,` | Chỉ hiện tên — gọn hơn |
+| Tiêu đề card `NGỮ CẢNH LÀM VIỆC` | Tự hiển nhiên từ 2 dòng Công ty/Năm |
+| Dòng `Hai giá trị này được gửi kèm...` | Chi tiết kỹ thuật |
+| Card `Menu` dẫn sang route riêng | Menu ở drawer |
+
+**Nút Đăng xuất ở CUỐI trang.**
+
+**Khi nào điền nội dung vào dashboard:** khi Portal có API báo cáo/thông báo.
+Mỗi khối mới là một card trong `styles.card`, cùng khuôn:
+
+```tsx
+<View style={styles.card}>
+  <Text style={styles.cardTitle}>TIÊU ĐỀ KHỐI</Text>
+  <Text style={styles.cardBody}>Nội dung…</Text>
+</View>
+```
+
+**Lưu ý kỹ thuật:** `MenuTree` **không** có prop nhúng (`embedded`). Nó luôn tự
+bọc `ScrollView` riêng vì chỉ dùng ở drawer và route `/menu`. Nếu sau này cần
+nhúng vào chỗ khác, phải thêm prop tương tự để tránh lồng ScrollView.
+
+---
+
 ## 4. Màn hình Menu — spec chi tiết
 
 Đây là màn hình quan trọng nhất, agent web dựng lại sidebar từ spec này.
