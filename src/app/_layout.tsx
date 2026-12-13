@@ -16,7 +16,40 @@
  * hẹp hơn để không tranh chấp: màn con (Stack) được ưu tiên back, màn gốc
  * (Drawer) mới mở menu.
  */
-import { Stack } from 'expo-router';
+/*
+ * `Stack` từ `expo-router/js-stack`, KHÔNG phải `expo-router`.
+ *
+ * LÝ DO (lỗi app tắt ngay khi mở trên iOS 26, 2026-12-13):
+ *
+ * Stack mặc định dùng `@react-navigation/native-stack` → render
+ * `ScreenStackItem` của `react-native-screens` cho MỌI route. Trong
+ * `ScreenStackItem.tsx:157`:
+ *
+ *   const shouldUseSafeAreaView = isIOS26OrHigher;
+ *
+ * với `PlatformUtils.ts:3`:
+ *
+ *   parseInt(Platform.Version, 10) >= 26
+ *
+ * Nên trên iOS 26+ mọi screen bị bọc `<RNSSafeAreaView>`, và
+ * `RNSSafeAreaViewShadowNode::adjustLayoutWithState()`
+ * (RNSSafeAreaViewShadowNode.cpp:39-42) deref `state->getData()` KHÔNG kiểm
+ * null → SIGSEGV → app tắt, không có log JS.
+ *
+ * Bug CHƯA được vá ở bất kỳ bản nào: đã đọc source 4.30.1, 4.31.0 và
+ * 4.32.0-nightly — cả ba cùng một dòng `state->getData()`.
+ *
+ * `js-stack` dùng `react-navigation/stack` (JS thuần) → render
+ * `Screens.Screen`, KHÔNG dùng `ScreenStackItem`
+ * (xem react-navigation/stack/views/Screens.js) → không có
+ * `RNSSafeAreaView` → không crash.
+ *
+ * Đánh đổi: mất native header + một phần animation của iOS. App đã đặt
+ * `headerShown: false` ở mọi Stack.Screen nên ảnh hưởng nhỏ.
+ *
+ * Xem docs/TESTING.md §2b và docs/DECISIONS.md.
+ */
+import { Stack } from 'expo-router/js-stack';
 import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -36,23 +69,20 @@ export default function RootLayout() {
               // Vuốt từ mép trái để back — chuẩn iOS.
               gestureEnabled: true,
               /*
-                QUAN TRỌNG: statusBarStyle phải đặt Ở ĐÂY, không chỉ ở
-                <StatusBar> hay Info.plist.
+                KHÔNG còn `statusBarStyle` — `js-stack` không hỗ trợ option này
+                (không đi qua react-native-screens nên không có
+                `preferredStatusBarStyle`).
 
-                Lý do (đọc source react-native-screens):
-                - RNSScreen.mm:1969 `preferredStatusBarStyle` trả về
-                  `statusBarStyleForRNSStatusBarStyle(self.screenView.statusBarStyle)`
-                - Mặc định là RNSStatusBarStyleAuto (RNSEnums.h:50)
-                - `Auto` đọc UITraitCollection.currentTraitCollection — tức
-                  TRAIT CỦA MÁY, không phải Info.plist
-                - Màn hình của react-native-screens nằm TRÊN root view controller
-                  nên nó THẮNG mọi cấu hình khác
+                Trước đây khi dùng native stack, `RNSScreen.mm:1969` trả
+                `RNSStatusBarStyleAuto` → đọc trait của MÁY → dark mode làm chữ
+                status bar thành trắng trên nền trắng, mất giờ/sóng/pin. Phải
+                đặt `statusBarStyle: 'dark'` ở đây mới thắng.
 
-                Hệ quả: máy ở dark mode + Auto -> chữ SÁNG -> trắng trên nền
-                trắng, mất giờ/sóng/pin. Đây là lỗi Sếp gặp mà hai lần sửa
-                trước (Info.plist, <StatusBar>) đều không giải quyết được.
+                Giờ dùng js-stack nên `<StatusBar style="dark" />` bên dưới là
+                đủ. Cần kèm `UIViewControllerBasedStatusBarAppearance = true`
+                trong Info.plist (xem app.json) — thiếu key đó thì
+                react-native-screens log lỗi và status bar không đổi được.
               */
-              statusBarStyle: 'dark',
             }}
           >
             <Stack.Screen name="(drawer)" />
