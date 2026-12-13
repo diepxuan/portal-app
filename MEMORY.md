@@ -708,6 +708,48 @@ tĩnh — cùng lớp lỗi với expo-sqlite, sẽ gây tắt app. Đã sửa.
 Tài liệu: `docs/TESTING.md` (7 mục, có bảng lỗi đã lọt qua + bước nào bắt được
 giờ). AGENTS.md §2 + §7 đã gắn quy trình vào luật.
 
+### 5.0a25. GỐC THẬT: iOS 26 + react-native-screens crash (2026-12-13)
+
+App vẫn tắt sau khi sửa expo-sqlite. Sếp gửi log Xcode, GỐC LÀ KHÁC:
+
+```
+facebook::react::RNSSafeAreaViewShadowNode::adjustLayoutWithState()
+```
+
+**Chuỗi nhân quả (đọc source từng bước):**
+
+1. `Stack` của `expo-router` → `@react-navigation/native-stack`
+2. Native-stack render `ScreenStackItem` cho MỌI route
+3. `ScreenStackItem.tsx:157`: `shouldUseSafeAreaView = isIOS26OrHigher`
+4. `PlatformUtils.ts:3`: `parseInt(Platform.Version, 10) >= 26` → iPhone Sếp iOS 26
+5. → bọc mọi screen trong `<RNSSafeAreaView>`
+6. `RNSSafeAreaViewShadowNode.cpp:39-42`: `state->getData()` KHÔNG kiểm null
+7. → SIGSEGV → app tắt TRƯỚC khi React render, không log JS
+
+**Bug CHƯA vá:** đã tải và đọc source 4.30.1, 4.31.0, 4.32.0-nightly — cả ba
+cùng dòng `state->getData()`. Nâng version KHÔNG giải quyết.
+
+**SỬA:** `import { Stack } from 'expo-router/js-stack'` thay `'expo-router'`.
+JS stack render `Screens.Screen` (xem `react-navigation/stack/views/Screens.js`),
+KHÔNG dùng `ScreenStackItem` → không có `RNSSafeAreaView`.
+
+**Mất:** `statusBarStyle` trong screenOptions (js-stack không hỗ trợ). Bù bằng
+`<StatusBar style="dark" />` + `UIViewControllerBasedStatusBarAppearance=true`
+trong Info.plist — thêm plugin `plugins/withViewControllerStatusBar.js` vì
+`expo-status-bar` KHÔNG set key này (chính là cảnh báo RCTLogError trong log).
+
+**Guard mới:** `scripts/check-ios26-stack.js` — bắt `import { Stack } from
+'expo-router'`. Đã chứng minh bắt đúng (tái tạo → exit 1).
+
+**Bằng chứng em tự kiểm được:** build bundle iOS qua Metro, đếm module:
+- `expo-sqlite` 0 module (bản sửa trước có tác dụng)
+- `_layout` require `expo-router/js-stack: True`, `expo-router: False`
+- `MaybeScreenContainer` (JS stack) có mặt 15 lần
+
+**Bài học:** em đổ công sai hướng suốt 2 lần (bảo là expo-sqlite) vì chỉ đọc
+JS, không đọc NATIVE source. Stack trace native là bằng chứng duy nhất đáng
+tin cho lỗi crash.
+
 ### 5.0b. `.bashrc` vô dụng với shell non-interactive
 
 Môi trường này chạy `bash -c` (`$-` = `hBc`, không có `i`), nên `~/.bashrc` KHÔNG được

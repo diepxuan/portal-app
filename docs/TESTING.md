@@ -138,6 +138,64 @@ cat node_modules/<pkg>/build/Expo<Name>.js
 
 ---
 
+## 2b. iOS 26 — cấm `Stack` từ `expo-router`
+
+### Vì sao
+
+Ngày 2026-12-13, iPhone chạy **iOS 26** mở app là tắt, không log JS. Chuỗi nhân quả:
+
+| # | Bước | Nguồn |
+|---|---|---|
+| 1 | `Stack` của `expo-router` dùng `@react-navigation/native-stack` | `expo-router/build/layouts/Stack.js` |
+| 2 | Native-stack render `ScreenStackItem` cho **mọi** route | `react-navigation/native-stack` |
+| 3 | `ScreenStackItem.tsx:157`: `shouldUseSafeAreaView = isIOS26OrHigher` | |
+| 4 | `PlatformUtils.ts:3`: `parseInt(Platform.Version, 10) >= 26` | |
+| 5 | iOS 26+ → bọc MỌI screen trong `<RNSSafeAreaView>` | |
+| 6 | `RNSSafeAreaViewShadowNode.cpp:39-42` deref `state->getData()` **không kiểm null** | |
+| 7 | `state` null → **SIGSEGV** → app tắt trước khi React render | |
+
+```cpp
+// RNSSafeAreaViewShadowNode.cpp:38-42
+auto state = std::static_pointer_cast<...>(getState());
+auto stateData = state->getData();     // ← không có `if (!state) return;`
+```
+
+**Bug chưa vá ở bất kỳ bản nào** — đã đọc source `4.30.1`, `4.31.0`,
+`4.32.0-nightly`: cả ba cùng dòng `state->getData()`.
+
+### Luật
+
+| Viết | |
+|---|---|
+| `import { Stack } from 'expo-router/js-stack'` | **ĐÚNG** — JS stack, render `Screens.Screen` |
+| `import { Stack } from 'expo-router'` | **SAI** — native stack → `ScreenStackItem` → crash |
+
+`js-stack` dùng `react-navigation/stack` (JS thuần) → render `Screens.Screen`
+(xem `react-navigation/stack/views/Screens.js`), **không** có
+`ScreenStackItem` → không có `RNSSafeAreaView` → không crash.
+
+### Đánh đổi
+
+| Mất | Ảnh hưởng |
+|---|---|
+| Native header | Không — app đặt `headerShown: false` mọi screen |
+| Native animation | Nhỏ — chuyển màn JS mượt trên iPhone hiện đại |
+| `statusBarStyle` trong `screenOptions` | **Có** — `js-stack` không hỗ trợ option này |
+
+**Status bar:** dùng `<StatusBar style="dark" />` của `expo-status-bar`, kèm
+`UIViewControllerBasedStatusBarAppearance = true` trong Info.plist
+(plugin `plugins/withViewControllerStatusBar.js`). Thiếu key đó thì
+`react-native-screens` log lỗi và style không đổi được.
+
+### Guard
+
+`scripts/check-ios26-stack.js` — chạy trong `npm run check`. Bắt mọi
+`import { Stack } from 'expo-router'` trong `src/app/`.
+
+Đã chứng minh guard bắt lỗi: tái tạo import cũ → `exit 1`; khôi phục → `exit 0`.
+
+---
+
 ## 3. Module storage phải có cặp `.ts` + `.web.ts`
 
 ### Vì sao
@@ -222,8 +280,12 @@ Rồi tự hỏi:
 |---|---|---|
 | Quên `.web.ts` | `tsc`/`lint` không thấy; chỉ test web nên web hỏng im lặng | `check:pairs` |
 | `import * as SQLite` tĩnh | Chỉ test web (Metro chọn `db.web.ts`) | `check:native` |
+| `Stack` từ `expo-router` (iOS 26 crash) | Máy dev Linux không có iOS 26 | `check:ios26` |
 | `openDictStore` thiếu try/catch | Không có lỗi khi test vì DB luôn mở được trên web | Review + `kind: 'none'` |
 | Hiểu ngược `ksd` | Không đọc `PROJECT_CONVENTIONS.md` | Review tài liệu Portal |
+
+**Bài học chung:** ba lỗi đầu đều lọt vì **chỉ kiểm một nền tảng**. Guard chỉ
+bắt được lỗi đã biết — vẫn phải chạy thật (§4).
 
 ---
 

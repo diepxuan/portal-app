@@ -80,7 +80,7 @@ npm run check                # BẮT BUỘC trước khi báo xong — xem docs/
 
 ### `npm run check` — bắt buộc
 
-Gồm 4 bước, dừng ngay khi fail:
+Gồm 5 bước, dừng ngay khi fail:
 
 | Bước | Kiểm gì |
 |---|---|
@@ -88,11 +88,18 @@ Gồm 4 bước, dừng ngay khi fail:
 | `check:lint` | `expo lint` |
 | `check:native` | Không `import` tĩnh thư viện native (lỗi app tắt ngay khi mở) |
 | `check:pairs` | Module storage có đủ cặp `.ts` + `.web.ts` |
+| `check:ios26` | `Stack` phải import từ `expo-router/js-stack` (native stack crash iOS 26) |
 
-**Tại sao có 2 bước riêng:** ngày 2026-12-12 app **tắt ngay khi mở** vì
-`import * as SQLite from 'expo-sqlite'` tĩnh — `tsc` và `lint` đều KHÔNG bắt
-được. Cùng ngày, quên `vatTuRepo.web.ts` làm web hỏng im lặng. Chi tiết:
-`docs/TESTING.md`.
+**Tại sao có 3 bước riêng:** đều là lỗi làm app **tắt ngay khi mở** hoặc hỏng
+im lặng mà `tsc`/`lint` KHÔNG bắt được:
+
+| Ngày | Lỗi | Bước bắt |
+|---|---|---|
+| 2026-12-12 | `import * as SQLite` tĩnh | `check:native` |
+| 2026-12-12 | Quên `vatTuRepo.web.ts` | `check:pairs` |
+| 2026-12-13 | `Stack` từ `expo-router` trên iOS 26 | `check:ios26` |
+
+Chi tiết: `docs/TESTING.md`.
 
 ### Luật import thư viện native
 
@@ -108,6 +115,17 @@ không log JS.
 
 Thêm thư viện mới → đọc `node_modules/<pkg>/build/Expo*.js`:
 `requireNativeModule` = nguy hiểm, `requireOptionalNativeModule` = an toàn.
+
+### Luật Stack — iOS 26
+
+```tsx
+import { Stack } from 'expo-router/js-stack';   // ĐÚNG
+import { Stack } from 'expo-router';            // SAI — crash iOS 26
+```
+
+Native stack render `ScreenStackItem` → `RNSSafeAreaView` → deref `state` null
+→ SIGSEGV **trước khi React render** (app tắt, không log JS). Bug chưa vá ở
+`4.30.1`, `4.31.0`, `4.32.0-nightly`. Chi tiết: `docs/TESTING.md` §2b.
 
 ### Chạy thật — không được bỏ qua
 
@@ -174,7 +192,7 @@ kèm danh sách đã kiểm. **Không viết "đã xong" khi chưa chạy thật
 3. **Kiểm tra API** — tra `docs/api/ENDPOINTS.md` + `docs/api/ROADMAP.md`. Endpoint chưa có → dừng, báo Sếp
 4. **Implement** — dựng screen theo đúng hành vi Portal
 5. **Self-review** — UI, loading, error, empty state, safe area
-6. **Verify** — `npm run check` (4 bước tĩnh) + **chạy thật** (`npx expo start --web`, `./dev.sh start`). Xem `docs/TESTING.md`
+6. **Verify** — `npm run check` (5 bước tĩnh) + **chạy thật** (`npx expo start --web`, `./dev.sh start`). Xem `docs/TESTING.md`
 7. **Documentation** — cập nhật `MEMORY.md`/docs nếu cơ chế đổi
 8. **Báo cáo** — bằng chứng cụ thể (số dòng, kết quả typecheck, ảnh chụp, nền tảng đã chạy)
 
