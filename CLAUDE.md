@@ -63,19 +63,19 @@ Tài liệu API: `docs/api/` — bind mount từ `/data/portal/docs/api` (đọc
 
 ## 5. Ranh giới kỹ thuật
 
-- **Nghiệp vụ nằm ở Portal**, không nằm ở app. Trước khi dựng màn hình, đọc Livewire component + view gốc và `simba-docs/`.
+- **Nghiệp vụ nằm ở Portal**, không nằm ở app. Trước khi dựng màn hình, đọc Livewire component + view gốc và `/data/portal/simba-docs/`.
 - Cấm tự đặt tên bảng/SP/field/label.
 - Cấm tạo API trong repo này; API thuộc `/data/portal`.
 - Cấm sửa file trong `/data/portal/`.
 - Expo: dùng `npx expo install`, không tin trí nhớ API, tra docs theo version.
 - `/ios`, `/android` không commit (CNG).
 - Build iOS phải qua EAS Cloud — máy dev không có Xcode.
-- Git: mỗi task 1 branch 1 PR, không commit thẳng `main`, không push/PR/merge khi Sếp chưa nói.
+- Git: mỗi task 1 branch = 1 PR mới, hoặc cập nhật PR đang mở liên quan; không commit thẳng `main`; được tự tạo PR cho task/heartbeat, chỉ commit + push lên PR mới/PR đang mở liên quan; không push main; không tự merge/close.
 
 ## 6. Task completion cycle
 
 1. Đọc task, mở `docs/PORTAL-REFERENCE.md`
-2. Tra Portal: component gốc, view gốc, SP trong `simba-docs/`
+2. Tra Portal: component gốc, view gốc, SP trong `/data/portal/simba-docs/`
 3. Kiểm tra API đã có chưa — chưa có thì báo Sếp, không tự tạo
 4. Implement đúng hành vi Portal
 5. Self-review UI/loading/error/empty/safe area

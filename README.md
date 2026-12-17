@@ -69,7 +69,7 @@ assets/           icon, splash, image
 ## Nguyên tắc cốt lõi
 
 **App này không chứa nghiệp vụ.** Toàn bộ tên bảng, stored procedure, field, nhãn tiếng Việt,
-quy tắc validate đều nằm ở repo Portal (`/data/portal/`) và `simba-docs/`.
+quy tắc validate đều nằm ở repo Portal (`/data/portal/`) và `/data/portal/simba-docs/`.
 
 Trước khi dựng bất kỳ màn hình nào: đọc `docs/PORTAL-REFERENCE.md` → mở Livewire component gốc
 trong Portal → dựng theo đúng hành vi đó.
