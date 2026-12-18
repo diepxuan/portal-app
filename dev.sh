@@ -210,6 +210,14 @@ detect_team_id() {
 
 # ─── Thiết bị ────────────────────────────────────────────────────────────────
 
+# Mẫu UDID — HAI định dạng khác nhau:
+#   máy thật (devicectl) : 00008110-000A12345678901E          = 8-16
+#   giả lập (simctl)     : D4A1B2C3-1234-4F5E-8A9B-0C1D2E3F4A5B = 8-4-4-4-12 (UUID)
+# Chỉ dùng 8-16 thì KHÔNG khớp giả lập → không cắm iPhone là không chạy được
+# giả lập nữa ("Không có iPhone thật và không có giả lập nào").
+UDID_RE='[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}|[0-9A-F]{8}-[0-9A-F]{16}'
+
+
 # UDID của iPhone đang cắm (rỗng nếu không có).
 detect_iphone_udid() {
   command -v xcrun >/dev/null 2>&1 || return 0
@@ -224,7 +232,7 @@ detect_iphone_udid() {
   # bại sẽ GIẾT watch. Không tìm thấy máy là trạng thái bình thường, rỗng.
   xcrun devicectl list devices 2>/dev/null \
     | grep -iE 'iphone|ipad' \
-    | grep -oE '[0-9A-F]{8}-[0-9A-F]{16}' \
+    | grep -oE "$UDID_RE" \
     | head -1 || true
 }
 
@@ -240,7 +248,7 @@ detect_simulator_udid() {
   local booted
   booted="$(xcrun simctl list devices booted 2>/dev/null \
     | grep -i iphone \
-    | grep -oE '[0-9A-F]{8}-[0-9A-F]{16}' \
+    | grep -oE "$UDID_RE" \
     | head -1 || true)"
 
   if [ -n "$booted" ]; then
@@ -251,7 +259,7 @@ detect_simulator_udid() {
   # Chưa bật cái nào → lấy iPhone giả lập "available" đầu tiên.
   xcrun simctl list devices available 2>/dev/null \
     | grep -iE 'iphone' \
-    | grep -oE '[0-9A-F]{8}-[0-9A-F]{16}' \
+    | grep -oE "$UDID_RE" \
     | head -1 || true
 }
 
@@ -392,6 +400,8 @@ cmd_run() {
   else
     err "Không có iPhone thật và không có giả lập nào."
     err "Bật Xcode → Settings → Components → tải iOS Simulator runtime."
+    # Vẫn đẩy log: nguyên nhân nằm trong log build, và đây cũng là lúc cần đọc.
+    push_logs
     # Không `exit`: watch phải sống tiếp (có thể Sếp vừa cắm máy / chưa tải
     # xong giả lập). `run` một lần vẫn nhận mã lỗi 1.
     return 1
@@ -646,6 +656,32 @@ cmd_watch() {
   info "Log: ${LOG_DIR}/"
   echo
 
+  # Local có thể đang LÙI sau remote (pull lần trước thất bại, hoặc mới
+  # checkout commit cũ). Lúc đó `last_remote` = head remote, nên vòng lặp
+  # thấy "không có commit mới" mãi và build bản cũ.
+  # → pull một lần ngay khi khởi động nếu head local khác head remote.
+  local local_head hash_before_start hash_after_start
+  local_head="$(git rev-parse HEAD 2>/dev/null || true)"
+  if [ -n "$last_remote" ] && [ "$local_head" != "$last_remote" ]; then
+    info "Local đang khác origin/${WATCH_BRANCH} — pull trước khi build..."
+    hash_before_start="$(script_hash)"
+    if git pull --ff-only origin "$WATCH_BRANCH" >/dev/null 2>&1; then
+      ok "Đã cập nhật local lên ${last_remote:0:8}."
+
+      # Pull này có thể đã sửa CHÍNH dev.sh → phải chạy lại bằng code mới,
+      # nếu không thì cả phiên watch dùng script cũ đến hết.
+      hash_after_start="$(script_hash)"
+      if [ "$hash_after_start" != "$hash_before_start" ]; then
+        echo
+        ok "dev.sh vừa được cập nhật — tự chạy lại với cấu hình hiện tại..."
+        echo
+        reexec_self
+      fi
+    else
+      warn "Không pull được lúc khởi động (local có thay đổi chưa commit?)."
+    fi
+  fi
+
   # Build lần đầu TRƯỚC khi vào watch (để chắc chắn app đã cài).
   # Lỗi KHÔNG làm chết watch — chỉ báo rồi chờ commit tiếp.
   if ! cmd_run; then
@@ -664,8 +700,6 @@ cmd_watch() {
       continue
     fi
 
-    last_remote="$current_remote"
-
     echo
     ok "GitHub có commit mới: ${current_remote:0:8} — $(date '+%H:%M:%S')"
 
@@ -678,9 +712,14 @@ cmd_watch() {
     if ! git pull --ff-only origin "$WATCH_BRANCH" >/dev/null 2>&1; then
       err "git pull origin/${WATCH_BRANCH} THẤT BẠI — không cập nhật được."
       err "Có thay đổi local chưa commit? Xem: git status"
-      err "Bỏ qua commit này, chờ commit kế tiếp."
+      err "Bỏ qua commit này, sẽ thử lại ở vòng sau."
       continue
     fi
+
+    # CHỈ cập nhật sau khi pull THÀNH CÔNG: pull lỗi thì vòng sau còn thấy
+    # commit này và thử lại (sửa file local xong là tự pull bù). Gán trước
+    # pull thì commit đó bị bỏ vĩnh viễn tới khi có commit mới.
+    last_remote="$current_remote"
 
     # dev.sh VỪA ĐỔI → chạy lại CHÍNH script này với cấu hình + lời gọi gốc.
     # Tiến trình đang chạy vẫn là code cũ trong bộ nhớ của bash.

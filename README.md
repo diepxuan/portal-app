@@ -22,12 +22,11 @@ không dùng Expo / React Native.
 ## Bắt đầu
 
 ```bash
-brew install xcodegen
 ./dev.sh            # watch: tự pull → build → cài → chạy, lặp lại
 ```
 
 `./dev.sh` **không cần tham số** = watch. Tự sinh `portalapp.xcodeproj` từ
-`project.yml`, tự cài XcodeGen bằng Homebrew nếu thiếu.
+`project.yml`, tự cài XcodeGen bằng Homebrew nếu thiếu (không cần làm tay).
 
 Mỗi lần có commit mới trên `main`: tự `git pull` → build → cài máy thật (nếu cắm)
 hoặc giả lập → mở app → ghi log vào `logs/`.
