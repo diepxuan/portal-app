@@ -38,7 +38,7 @@ File này ghi chú các chi tiết riêng của môi trường `portal-app`.
 - Sửa file trong `src/`, `docs/`
 - `npm install` / `npx expo install` — cài dependency vào `node_modules`
 - `git checkout -b`, `git add`, `git commit`
-- `git push` lên nhánh PR mới hoặc PR đang mở liên quan; `gh pr create/edit` cho PR mới/PR liên quan — được phép tự động theo SOUL.md
+- `git push` lên nhánh PR mới hoặc PR đang mở liên quan; `gh pr create/edit` cho PR mới/PR liên quan — được phép tự động theo `AGENTS.md` §6 (quy tắc Git)
 - `npx expo start` — dev server local
 
 Quy tắc tuyệt đối: không push trực tiếp lên `main`; commit + push chỉ lên nhánh PR mới hoặc PR đang mở liên quan.

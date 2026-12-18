@@ -13,7 +13,7 @@ Mỗi session PHẢI đọc theo đúng thứ tự trong SOUL.md §4:
 3. **IDENTITY.md**
 4. **TOOLS.md**
 5. **docs/PORTAL-REFERENCE.md** ← bắt buộc, bản đồ tra cứu nghiệp vụ
-6. `memory/<hôm-nay>.md` → 7. `memory/<hôm-qua>.md` (nếu có)
+6. `memory/<hôm-nay>.md` (**tự tạo nếu chưa có**) → 7. `memory/<hôm-qua>.md` (nếu có)
 8. **MEMORY.md** (chỉ MAIN SESSION)
 9. **docs/ARCHITECTURE.md**
 10. **docs/api/** — tài liệu API của Portal (bind mount, đọc tại chỗ, KHÔNG commit)

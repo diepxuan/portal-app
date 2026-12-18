@@ -66,7 +66,7 @@ Mỗi session phải đọc theo thứ tự:
 3. **IDENTITY.md** — workspace, stack, backend, giới hạn
 4. **TOOLS.md** — lệnh, quyền, đường dẫn truy cập Portal
 5. **docs/PORTAL-REFERENCE.md** — **BẮT BUỘC**: bản đồ tra cứu nghiệp vụ trong Portal
-6. `memory/<hôm-nay>.md` — daily context (nếu có)
+6. `memory/<hôm-nay>.md` — daily context (**tự tạo nếu chưa có**, xem `AGENTS.md` §0)
 7. `memory/<hôm-qua>.md` — daily context (nếu có)
 8. **MEMORY.md** — long-term memory (chỉ MAIN SESSION)
 9. **docs/ARCHITECTURE.md** — kiến trúc app + API
