@@ -254,7 +254,7 @@ detect_team_id() {
 UDID_RE='[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}|[0-9A-F]{8}-[0-9A-F]{16}'
 
 
-# UDID của iPhone ĐANG KẾT NỐI (rỗng nếu không cắm máy).
+# UDID của iPhone ĐANG CẮM CÁP USB (rỗng nếu không cắm máy).
 detect_iphone_udid() {
   command -v xcrun >/dev/null 2>&1 || return 0
 
@@ -263,27 +263,94 @@ detect_iphone_udid() {
     return 0
   fi
 
-  # CHỈ lấy máy ĐANG KẾT NỐI. `xcrun devicectl list devices` liệt kê CẢ máy
-  # đã ghép nhưng không cắm (State = unavailable). Không lọc thì script
-  # tưởng có máy thật → chọn máy thật → đòi ký code → thất bại, trong khi
-  # giả lập vẫn có sẵn. Đây là lỗi Sếp gặp: "không cắm máy thật nhưng vẫn
-  # chọn máy thật".
-  # `|| true`: không có máy thì grep trả 1; script đặt `set -e` nên chuỗi
-  # thất bại sẽ GIẾT watch. Không tìm thấy máy là trạng thái bình thường.
-  xcrun devicectl list devices 2>/dev/null \
-    | grep -iE 'iphone|ipad' \
-    | grep -vi 'unavailable' \
-    | grep -oE "$UDID_RE" \
-    | head -1 || true
+  # CHỈ lấy máy CẮM CÁP: `transportType == "wired"`.
+  #
+  # `xcrun devicectl list devices` nhớ MỌI máy từng ghép với Mac này, kể cả
+  # máy KHÔNG cắm: máy đã ghép và đang cùng mạng hiện State
+  # "available (paired)" với `transportType = localNetwork`; máy đã ghép
+  # nhưng vắng mặt hiện "unavailable". Lọc `grep -vi unavailable` KHÔNG đủ —
+  # đó là lỗi Sếp gặp: không cắm máy mà script vẫn chọn máy thật rồi đòi ký
+  # code.
+  #
+  # Trường `connectionProperties.transportType` là tín hiệu phân biệt:
+  # `wired` = cắm USB, `localNetwork` = chỉ thấy qua mạng, vắng = máy cũ
+  # trong bộ nhớ. (Cùng cách các dự án khác phân loại: apollo-run coi
+  # `transportType !== 'wired'` là "phải cắm cáp"; gstack ghi transport chỉ
+  # có `wired` với máy USB, rỗng với máy cũ.)
+  #
+  # Dùng JSON output (giao diện chính thức cho script — help devicectl ghi rõ
+  # "JSON output ... is the ONLY supported interface for scripts") rồi python3
+  # đọc đúng field, thay vì đoán cột của output dạng bảng. Lấy
+  # `hardwareProperties.udid` (UDID phần cứng) vì `identifier` là UUID nội bộ
+  # của CoreDevice, không phải UDID mà `xcodebuild -destination id=` cần.
+  # macOS chỉ có python3 khi đã cài Xcode Command Line Tools. Máy có Xcode
+  # (điều kiện đã kiểm ở require_xcode) thì có python3. Thiếu thì trả rỗng
+  # để dùng giả lập — không làm chết watch.
+  command -v python3 >/dev/null 2>&1 || return 0
+
+  local json_file udid
+  json_file="$(mktemp -t devicectl-list 2>/dev/null || echo "/tmp/devicectl-list-$$.json")"
+  xcrun devicectl list devices --json-output "$json_file" >/dev/null 2>&1 || true
+
+  udid="$(python3 - "$json_file" <<'PY' 2>/dev/null || true
+import json, sys
+
+try:
+    data = json.load(open(sys.argv[1]))
+except Exception:
+    sys.exit(0)
+
+for device in (data.get("result") or {}).get("devices") or []:
+    hardware = device.get("hardwareProperties") or {}
+    if hardware.get("reality") == "simulated" or device.get("visibilityClass") == "simulators":
+        continue
+    connection = device.get("connectionProperties") or {}
+    if connection.get("transportType") != "wired":
+        continue
+    udid = hardware.get("udid") or device.get("identifier") or ""
+    if udid:
+        print(udid)
+        break
+PY
+)"
+  rm -f "$json_file" 2>/dev/null || true
+  printf '%s' "$udid"
 }
 
-# Có iPhone đã ghép nhưng KHÔNG kết nối? (để báo cho Sếp biết vì sao script
+# Có iPhone đã ghép nhưng KHÔNG cắm cáp? (để báo cho Sếp biết vì sao script
 # chọn giả lập thay vì máy thật)
-has_offline_iphone() {
+has_paired_iphone() {
   command -v xcrun >/dev/null 2>&1 || return 1
-  xcrun devicectl list devices 2>/dev/null \
-    | grep -iE 'iphone|ipad' \
-    | grep -qi 'unavailable'
+
+  command -v python3 >/dev/null 2>&1 || return 1
+
+  local json_file has
+  json_file="$(mktemp -t devicectl-list 2>/dev/null || echo "/tmp/devicectl-list-$$.json")"
+  xcrun devicectl list devices --json-output "$json_file" >/dev/null 2>&1 || true
+
+  has="$(python3 - "$json_file" <<'PY' 2>/dev/null || true
+import json, sys
+
+try:
+    data = json.load(open(sys.argv[1]))
+except Exception:
+    sys.exit(0)
+
+found = False
+for device in (data.get("result") or {}).get("devices") or []:
+    hardware = device.get("hardwareProperties") or {}
+    if hardware.get("reality") == "simulated" or device.get("visibilityClass") == "simulators":
+        continue
+    connection = device.get("connectionProperties") or {}
+    if connection.get("transportType") == "wired":
+        continue
+    found = True
+if found:
+    print("1")
+PY
+)"
+  rm -f "$json_file" 2>/dev/null || true
+  [ "$has" = "1" ]
 }
 
 # UDID của giả lập đang bật, hoặc giả lập iPhone tốt nhất (rỗng nếu không có).
@@ -421,6 +488,25 @@ build_app() {
   return 0
 }
 
+# Gợi ý cách sửa khi build máy thật lỗi ký code — đọc 2 lỗi thường gặp trong
+# log, KHÔNG đoán: chỉ in khi chuỗi có thật trong log.
+signing_hint() {
+  [ -n "${BUILD_LOG:-}" ] && [ -f "$BUILD_LOG" ] || return 0
+
+  if grep -q 'No Account for Team' "$BUILD_LOG" 2>/dev/null; then
+    err "Xcode chưa có tài khoản Apple ID cho team này."
+    err "Mở Xcode → Settings → Accounts → thêm Apple ID (bản miễn phí là đủ)."
+    return 0
+  fi
+
+  if grep -q 'No profiles for' "$BUILD_LOG" 2>/dev/null; then
+    err "Chưa có provisioning profile cho bundle id này."
+    err "Kiểm tra: Apple ID đã thêm trong Xcode → Accounts; team đúng;"
+    err "máy đã tin cậy Mac (Trust); hoặc đã đủ 3 máy theo giới hạn free."
+    return 0
+  fi
+}
+
 # Đường dẫn file .app sau khi build. $1 = `device` | `simulator`.
 #
 # PHẢI truyền kind: DerivedData giữ lại bản build CŨ của đích kia, nếu không
@@ -456,8 +542,8 @@ cmd_run() {
   device="$(detect_iphone_udid)"
   simulator="$(detect_simulator_udid)"
 
-  if [ -z "$device" ] && has_offline_iphone; then
-    warn "iPhone đã ghép nhưng chưa kết nối (State unavailable) —"
+  if [ -z "$device" ] && has_paired_iphone; then
+    warn "iPhone đã ghép nhưng chưa CẮM CÁP (không có transport wired) —"
     warn "cắm cáp để build lên máy thật; lần này chạy trên giả lập."
   fi
 
@@ -494,6 +580,7 @@ run_on_device() {
 
   if ! build_app "platform=iOS,id=${device}" device; then
     err "Build THẤT BẠI."
+    signing_hint
     err "Xem: tail -50 ${BUILD_LOG}"
     return 1
   fi
@@ -588,7 +675,7 @@ cmd_build() {
 
   if [ -n "$device" ]; then
     build_app "platform=iOS,id=${device}" device || {
-      err "Build THẤT BẠI."; err "Xem: tail -50 ${BUILD_LOG}"; exit 1
+      err "Build THẤT BẠI."; signing_hint; err "Xem: tail -50 ${BUILD_LOG}"; exit 1
     }
   elif [ -n "$simulator" ]; then
     build_app "platform=iOS Simulator,id=${simulator}" simulator || {
@@ -596,7 +683,7 @@ cmd_build() {
     }
   else
     build_app "generic/platform=iOS" device || {
-      err "Build THẤT BẠI."; err "Xem: tail -50 ${BUILD_LOG}"; exit 1
+      err "Build THẤT BẠI."; signing_hint; err "Xem: tail -50 ${BUILD_LOG}"; exit 1
     }
   fi
 
@@ -840,8 +927,8 @@ dev.sh — build + chạy app iOS (SwiftUI)
   ./dev.sh generate   sinh portalapp.xcodeproj từ project.yml
 
 Biến môi trường:
-  IOS_DEVICE       UDID/tên iPhone thật (trống = tự phát hiện, chỉ lấy máy
-                   ĐANG KẾT NỐI — máy đã ghép nhưng chưa cắm bị bỏ qua)
+  IOS_DEVICE       UDID/tên iPhone thật (trống = tự phát hiện; CHỈ lấy máy
+                   đang CẮM CÁP USB, máy đã ghép nhưng không cắm bị bỏ qua)
   IOS_SIMULATOR    UDID giả lập (trống = tự chọn)
   IOS_TEAM_ID      Development Team để ký (trống = đọc pbxproj / chứng chỉ)
   WATCH_INTERVAL   chu kỳ kiểm GitHub, giây (mặc định 60)
