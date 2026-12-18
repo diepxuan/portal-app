@@ -89,10 +89,10 @@ Mono (`font-mono`) cho: mã menu, mã công ty, route.
 
 | Cấu hình | Giá trị | Vì sao |
 |---|---|---|
-| `app.json` → `userInterfaceStyle` | `light` | App chỉ có token light; khai `automatic` là sai thực tế |
-| `app.json` → `ios.userInterfaceStyle` | `light` | iOS ghi vào Info.plist `UIUserInterfaceStyle: Light` |
-| `app.json` → `android.userInterfaceStyle` | `light` | Android không tự đảo màu |
-| `<StatusBar style>` | `dark` | Chữ status bar **màu tối**, luôn đọc được trên nền sáng |
+| `project.yml` → `UIUserInterfaceStyle` | `Light` | App chỉ có token light |
+| `project.yml` → `UIStatusBarStyle` | `UIStatusBarStyleDarkContent` | Chữ status bar **màu tối**, luôn đọc được trên nền sáng |
+| `project.yml` → `UIViewControllerBasedStatusBarAppearance` | `false` | Trạng thái cố định, không theo máy |
+| `App.swift` → `.preferredColorScheme(.light)` | | Khoá chế độ sáng ở mức SwiftUI |
 
 **Lỗi đã gặp:** để `StatusBar style="auto"` + `userInterfaceStyle: automatic`.
 Khi máy ở **dark mode**, `auto` chọn chữ status bar **màu sáng** → trắng trên nền
@@ -102,61 +102,26 @@ sóng mạng pin đều không thấy được"*.
 **Quy tắc:** app nền sáng thì status bar phải `dark` **cố định**, không để `auto`.
 Nếu sau này làm dark mode thật, phải có token dark trước rồi mới đổi sang `auto`.
 
-### BẮT BUỘC: khai báo qua config plugin, không chỉ set runtime
+### BẮT BUỘC: phải có trong `info.properties` của `project.yml`
 
-`<StatusBar style="dark" />` **KHÔNG ĐỦ** trên iOS. App dùng scene-based life
-cycle (`SceneDelegate`), nên `UIStatusBarStyle` phải có trong `Info.plist`.
+Không dùng `INFOPLIST_KEY_*` ở build settings: khi có `info.path` (plist viết
+tay) thì **Xcode bỏ qua hết** các setting đó — key sẽ không có trong Info.plist
+và app chạy sai.
 
-**Phải thêm plugin vào `app.json`:**
-
-```json
-"plugins": [
-  ["expo-status-bar", { "style": "dark" }]
-]
+```yaml
+# project.yml → targets → portalapp → info → properties
+UIStatusBarStyle: UIStatusBarStyleDarkContent
+UIViewControllerBasedStatusBarAppearance: false
+UIUserInterfaceStyle: Light
+UILaunchScreen: {}
 ```
 
-Plugin này ghi `UIStatusBarStyle = UIStatusBarStyleDarkContent` vào Info.plist.
-
-**Kiểm chứng bằng prebuild:**
+### Kiểm chứng
 
 ```bash
-npx expo prebuild -p ios --clean
-python3 -c "import plistlib; print(plistlib.load(open('ios/portalapp/Info.plist','rb'))['UIStatusBarStyle'])"
+python3 -c "import plistlib; d=plistlib.load(open('PortalApp/Info.plist','rb')); print(d['UIStatusBarStyle'])"
 # Kỳ vọng: UIStatusBarStyleDarkContent
-# Nếu là UIStatusBarStyleDefault → fix CHƯA ăn
 ```
-
-Android: plugin ghi `android:windowLightStatusBar = true` (chữ tối).
-
-### NGUYÊN NHÂN CUỐI CÙNG: phải đặt `statusBarStyle` trong `screenOptions`
-
-Info.plist và `<StatusBar>` **vẫn chưa đủ**. `react-native-screens` có
-`preferredStatusBarStyle` riêng, nằm TRÊN root view controller nên **ghi đè**
-mọi cấu hình khác.
-
-`RNSScreenWindowTraits.mm:44-47` — mặc định `Auto` đọc trait của **MÁY**:
-
-```objc
-case RNSStatusBarStyleAuto:
-  return [UITraitCollection.currentTraitCollection userInterfaceStyle] == UIUserInterfaceStyleDark
-      ? UIStatusBarStyleLightContent : UIStatusBarStyleDarkContent;
-```
-
-Máy ở dark mode → chữ SÁNG → trắng trên nền trắng.
-
-**Cách đúng — đặt trong `screenOptions` của Stack:**
-
-```tsx
-<Stack screenOptions={{ statusBarStyle: 'dark' }}>
-```
-
-Ba lớp phải khớp nhau:
-
-| Lớp | Cấu hình |
-|---|---|
-| Info.plist | plugin `expo-status-bar` → `UIStatusBarStyleDarkContent` |
-| Navigation screen | `screenOptions.statusBarStyle: 'dark'` ← **quyết định** |
-| Android | `android:windowLightStatusBar = true` |
 
 ---
 
@@ -207,7 +172,7 @@ nút mở menu ở header — không dựa vào vuốt.
 
 ### 3c. Điều hướng back — hai lớp
 
-Kiến trúc: **Stack bọc ngoài, Drawer nằm trong** (`app/_layout.tsx` → `app/(drawer)/_layout.tsx`).
+Kiến trúc: **NavigationStack bọc ngoài, Drawer nằm trong** (`HomeView.swift` → `DrawerView.swift`).
 
 | Lớp | Cử chỉ mép trái | Dùng khi |
 |---|---|---|
@@ -279,25 +244,22 @@ ngoài overlay.
 trống giữa, còn ngữ cảnh và đăng xuất bám mép trên/dưới — không cần
 `justifyContent: 'space-between'`.
 
-```tsx
-<View style={[styles.panel, { paddingTop: insets.top }]}>
-  <View style={styles.contextWrap}><WorkContext /></View>
-  <View style={styles.shortcuts}>…lối vào danh mục…</View>
-  <View style={styles.menuWrap}><MenuTree variant="drawer" /></View>
-  <View style={[styles.signOutWrap, { paddingBottom: insets.bottom + spacing.md }]}>
-    <PrimaryButton label="Đăng xuất" onPress={signOut} />
-  </View>
-</View>
+```swift
+VStack(alignment: .leading, spacing: Tokens.Spacing.md) {
+    contextBlock                       // 1. ngữ cảnh
+    dictShortcuts                      // 2. lối vào danh mục
+    MenuTreeView(isDrawer: true, onSelectDict: onSelectDict)   // 3. cây menu
+    PrimaryButton(label: "Đăng xuất") { Task { await session.signOut() } }
+}
 ```
+
+**Điểm kỹ thuật:** chỉ `MenuTreeView` có `.frame(maxHeight: .infinity)`. Nhờ vậy
+menu chiếm hết khoảng trống giữa, còn ngữ cảnh và đăng xuất bám mép trên/dưới.
 
 ### Component `WorkContext`
 
-Tên/email + 2 nút chọn Công ty/Năm — tách riêng để dùng được nhiều nơi:
-
-```tsx
-<WorkContext />                    // có tên/email
-<WorkContext hideIdentity />       // chỉ Công ty/Năm
-```
+Tên/email + 2 nút chọn Công ty/Năm — `contextBlock` trong `DrawerView.swift`.
+Hiện chỉ dùng trong ngăn kéo (chưa tách thành component riêng).
 
 | Thành phần | Spec |
 |---|---|
@@ -327,11 +289,17 @@ không có nút đăng xuất — tất cả đã chuyển vào ngăn kéo.
 **Khi nào điền nội dung:** khi Portal có API báo cáo/thông báo. Mỗi khối mới là
 một card, chèn sau card này:
 
-```tsx
-<View style={styles.card}>
-  <Text style={styles.cardTitle}>TIÊU ĐỀ KHỐI</Text>
-  <Text style={styles.cardBody}>Nội dung…</Text>
-</View>
+```swift
+VStack(alignment: .leading, spacing: Tokens.Spacing.sm) {
+    Text("TIÊU ĐỀ KHỐI")
+        .font(.system(size: Tokens.FontSize.xs, weight: .semibold))
+        .foregroundColor(Tokens.Color.secondary)
+    Text("Nội dung…")
+        .font(.system(size: Tokens.FontSize.sm))
+        .foregroundColor(Tokens.Color.onSurface)
+}
+.padding(Tokens.Spacing.lg)
+.background(Tokens.Color.surface)
 ```
 
 ---
@@ -440,7 +408,7 @@ Giống nhau cho mọi danh mục — chỉ khác tiêu đề và danh sách fie
 
 | Quyết định | Lý do |
 |---|---|
-| `FlatList` phân trang **50 dòng** | 3.662 dòng + 2.07 MB trong RAM sẽ giật |
+| `List` + phân trang **50 dòng** | 3.662 dòng + 2.07 MB trong RAM sẽ giật |
 | Debounce tìm kiếm **300ms** | Không query mỗi ký tự |
 | `LIMIT 50` khi tìm kiếm | Tìm chữ "a" không trả 3.662 dòng |
 | `detail_json` cho sheet | Cột chỉ để tìm/lọc |
@@ -449,7 +417,7 @@ Giống nhau cho mọi danh mục — chỉ khác tiêu đề và danh sách fie
 
 ---
 
-## 4. Màn hình Menu — spec chi tiết## 4. Màn hình Menu — spec chi tiết
+## 4. Màn hình Menu — spec chi tiết
 
 Đây là màn hình quan trọng nhất, agent web dựng lại sidebar từ spec này.
 
@@ -573,9 +541,19 @@ Nút "Thử lại":
 </button>
 ```
 
-### 4.7. Modal chi tiết menu
+### 4.7. Chạm tên menu
 
-App mở **bottom sheet** khi bấm tên menu.
+| Trường hợp | Hành vi |
+|---|---|
+| Node có `portal.route` khớp `dictConfigs` | **Mở màn danh mục** (route `portal.route`) |
+| Chưa có màn native | Mở **modal chi tiết** (dưới) — KHÔNG mở Portal web |
+
+Chọn báo "chưa hỗ trợ" thay vì WebView: app là native, nhúng web làm trải
+nghiệm lệch và không kiểm soát được. 495 màn còn chờ làm native.
+
+### 4.8. Modal chi tiết menu
+
+App mở **bottom sheet** khi bấm tên menu (chỉ khi chưa có màn native).
 
 ```html
 <div class="fixed inset-0 bg-gray-900/45 flex items-end">
@@ -777,38 +755,42 @@ Nguồn: `docs/api/AUTH.md` §2.2b, `TwoFactorController.php`.
 
 | Thuộc tính | Giá trị |
 |---|---|
-| Ô | **46×54px**, bo 8px, viền 1px `gray-200`, nền `white` |
+| Ô | **44×52pt**, bo 8px, viền 1px `gray-200`, nền `white` |
 | Khoảng cách giữa ô | **8px** |
-| Số trong ô | 20px / **600** / `gray-800` |
+| Số trong ô | 18pt / **600** / `gray-800` |
 | Ô đã có số | nền `gray-50` |
-| Ô đang chờ nhập | viền **2px `blue-500`** |
+| Ô đã có số | viền `blue-500` (`Tokens.Color.selectedBorder`) 1px |
 | Ô lỗi | viền `red-600` |
 | Cả cụm | `justify-content: center` — căn giữa ngang |
 
-**Vì sao 46px chứ không 48px:** 6 ô × 48 + 5 gap × 8 = 328px. iPhone SE rộng
-375px, trừ padding 24px hai bên còn 327px → **tràn 1px**. Với 46px: 6×46 + 5×8
-= 316px, vừa mọi máy. Đã đo bằng pixel thật.
+**Vì sao 44pt chứ không 48pt:** 6 ô × 48 + 5 gap × 8 = 328pt. iPhone SE rộng
+375pt, trừ padding 24pt hai bên còn 327pt → **tràn 1pt**. Với 44pt: 6×44 + 5×8
+= 304pt, vừa mọi máy (xem `OtpInputView.cell(at:)` trong `TwoFactorView.swift`).
 
-**Wrapper PHẢI có `width: '100%'`** — thiếu nó, `Pressable` co theo nội dung,
-cụm ô không có tham chiếu để căn giữa và sẽ tràn phải.
+**Cụm ô PHẢI chiếm hết chiều ngang** — thiếu nó cụm ô không có tham chiếu để căn
+giữa và sẽ tràn phải.
 
-**KIẾN TRÚC: 1 `TextInput` trong suốt phủ lên 6 ô hiển thị.**
+**KIẾN TRÚC: 1 `TextField` trong suốt phủ lên 6 ô hiển thị.**
 
-```tsx
-<View style={row}>  {/* 6 ô chỉ để HIỂN THỊ */}
-  {cells.map(...)}
-</View>
-<TextInput
-  style={{ position: 'absolute', opacity: 0, fontSize: 1 }}
-  keyboardType="number-pad"
-  textContentType="oneTimeCode"
-  autoComplete="one-time-code"
-  maxLength={6}
-  caretHidden
-/>
+```swift
+ZStack {
+    // TextField thật — trong suốt, phủ toàn bộ để bắt gõ + autofill.
+    TextField("", text: $value)
+        .keyboardType(.numberPad)
+        .textContentType(.oneTimeCode)
+        .foregroundColor(.clear)
+        .tint(.clear)
+
+    HStack(spacing: Tokens.Spacing.sm) {
+        ForEach(0..<length, id: \.self) { index in
+            cell(at: index)          // 6 ô chỉ để HIỂN THỊ
+        }
+    }
+    .allowsHitTesting(false)
+}
 ```
 
-**Vì sao KHÔNG dùng 6 `TextInput` riêng:**
+**Vì sao KHÔNG dùng 6 `TextField` riêng:**
 
 | Vấn đề | Hệ quả |
 |---|---|
@@ -837,7 +819,7 @@ state chưa cập nhật → phải **truyền mã trực tiếp** vào hàm x�
 "ios": { "associatedDomains": ["webcredentials:portal.diepxuan.io.vn"] }
 ```
 
-**Hiện app CHƯA có** (xem `app.json`). Vì vậy:
+**Hiện app CHƯA có.** Vì vậy:
 
 | Nguồn gợi ý | Trạng thái hiện tại |
 |---|---|
@@ -850,7 +832,7 @@ iOS nào. Apple không mở API đó. Chỉ SMS và Passwords (đã lưu) mới 
 
 Muốn có gợi ý từ Passwords, cần làm thêm trên Portal:
 
-1. Thêm `associatedDomains` vào `app.json`
+1. Thêm `associatedDomains` vào `project.yml` (entitlements)
 2. Portal host `/.well-known/apple-app-site-association` với `webcredentials`
 3. Entitlement `com.apple.developer.associated-domains` — cần Apple Developer Program
 
@@ -916,7 +898,7 @@ thoát giữa chừng làm mất challenge. Chỉ có link "Quay lại đăng nh
 
 Khi agent web cần dựng lại một khối của app:
 
-| App (RN) | Tailwind |
+| App (SwiftUI) | Tailwind |
 |---|---|
 | `backgroundColor: colors.neutral` | `bg-gray-50` |
 | `backgroundColor: colors.surface` | `bg-white` |
@@ -946,65 +928,41 @@ thỏ che mất**. Nguyên nhân: `<View>` không tự chừa vùng an toàn.
 
 | Loại | Dùng gì | Vì sao |
 |---|---|---|
-| **Màn hình đầy đủ** (route) | `SafeAreaView` | Màn chiếm toàn bộ, không thanh nào che |
-| **Lớp phủ** (drawer, bottom sheet) | `useSafeAreaInsets()` | Cần nền tràn viền, chỉ cộng padding |
-| **Nội dung trong ScrollView** | không cần | ScrollView + contentInset tự xử lý |
+| **Màn hình đầy đủ** (route) | `NavigationStack` + an toàn vùng | Màn chiếm toàn bộ, không thanh nào che |
+| **Lớp phủ** (drawer, sheet) | `.safeAreaInset` / padding thủ công | Cần nền tràn viền, chỉ cộng padding |
+| **Nội dung trong ScrollView** | không cần | ScrollView tự xử lý inset |
 
-### Màn hình đầy đủ — luôn dùng `SafeAreaView`
+### Màn hình đầy đủ — NavigationStack lo vùng an toàn
 
-```tsx
-import { SafeAreaView } from 'react-native-safe-area-context';
-
-export default function MenuScreen() {
-  return (
-    <SafeAreaView style={styles.safe}>
-      <MenuTree variant="screen" />
-    </SafeAreaView>
-  );
-}
-
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.neutral },
-});
-```
-
-**KHÔNG dùng `View` cho root của màn hình.** Đây chính là lỗi ở route `/menu`:
-`<View style={styles.safe}>` → tiêu đề bị tai thỏ che.
-
-### Lớp phủ (drawer) — dùng `useSafeAreaInsets`
-
-Ngăn kéo phủ lên màn hình nên **không** có `SafeAreaView` tự động. Phải cộng
-`insets.top` thủ công:
-
-```tsx
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-
-function DrawerPanel({ onClose }: { onClose: () => void }) {
-  const insets = useSafeAreaInsets();
-
-  return (
-    <View
-      style={[
-        styles.panel,
-        { paddingTop: insets.top, paddingBottom: insets.bottom },
-      ]}
-    >
-      <View style={styles.panelHeader}>
-        <Text style={styles.panelTitle}>Menu</Text>
-        <Pressable onPress={onClose}><Text>Đóng</Text></Pressable>
-      </View>
-      ...
-    </View>
-  );
+```swift
+struct MenuScreen: View {
+    var body: some View {
+        MenuTreeView()                    // NavigationStack bọc ngoài tự chừa safe area
+            .background(Tokens.Color.neutral)
+    }
 }
 ```
 
-**Vì sao không dùng `SafeAreaView` cho drawer:** `SafeAreaView` chừa viền trên
-VÀ dưới theo nền của màn hình cha → lộ nền, không tràn viền. Drawer cần nền
-trắng liền mạch nên dùng insets + padding.
+**KHÔNG đặt nội dung sát mép trên mà bỏ qua safe area.** Đây chính là lỗi đã
+gặp ở `/menu`: tiêu đề bị tai thỏ che.
 
-**Phải cộng cả `insets.bottom`** — nếu không, item cuối trong danh sách bị home
-indicator che.
+### Lớp phủ (drawer) — cộng safe area thủ công
+
+Ngăn kéo phủ lên màn hình nên **không** tự có safe area. Phải cộng thủ công:
+
+```swift
+struct DrawerPanel: View {
+    var body: some View {
+        VStack { ... }
+            .safeAreaInset(edge: .top) { Color.clear.frame(height: 0) }
+            .ignoresSafeArea(edges: .bottom)
+    }
+}
+```
+
+Dùng `GeometryReader` để lấy chiều rộng, `safeAreaInset` / padding cho vùng
+trên và dưới. **Phải chừa cả vùng dưới** — nếu không, item cuối trong danh sách
+bị home indicator che (đã gặp ở drawer).
 
 ### Giá trị insets trên iPhone
 
@@ -1015,35 +973,32 @@ indicator che.
 | iPhone SE (không tai thỏ) | 20 | 0 |
 | iPad | 24 | 20 |
 
-**Không hardcode các số này.** Luôn dùng `useSafeAreaInsets()` — giá trị khác
-nhau theo máy, xoay màn hình, và chế độ multitasking trên iPad.
+**Không hardcode các số này.** Luôn để SwiftUI tính — giá trị khác nhau theo
+máy, xoay màn hình, và chế độ multitasking trên iPad.
 
 ### Checklist tự kiểm trước khi báo xong
 
 | Kiểm tra | Cách |
 |---|---|
-| Màn hình mới dùng `SafeAreaView`? | grep `SafeAreaView` trong file route |
-| Lớp phủ có `insets.top`? | grep `insets` trong file layout |
-| Lớp phủ có `insets.bottom`? | như trên |
-| Có `<View style={styles.safe}>` ở root route? | **SAI** — phải là `SafeAreaView` |
+| Màn mới có bị nội dung sát mép trên? | mở trên máy thật |
+| Lớp phủ có chừa vùng trên? | đọc code `padding(.top` / `safeAreaInset` |
+| Lớp phủ có chừa vùng dưới? | như trên |
 
 Lệnh rà toàn bộ:
 
 ```bash
-for f in $(find PortalApp -name "*.swift"); do
-  echo "$f: $(grep -c 'SafeAreaView\|useSafeAreaInsets' "$f")"
-done
+grep -rn "ignoresSafeArea\|safeAreaInset\|padding(.top" PortalApp/Features/
 ```
 
-File nào trả `0` mà là màn hình/lớp phủ → **thiếu safe area**.
+Màn nào không có → kiểm bằng mắt trên máy thật.
 
 ### Những chỗ KHÔNG cần
 
 | Chỗ | Vì sao |
 |---|---|
-| Nội dung trong `ScrollView` | ScrollView tự thêm `contentInset` |
-| `Modal` có `animationType="slide"` | Modal tự chừa safe area |
-| Màn đã bọc `SafeAreaView` ở layout cha | Không lồng 2 lớp |
+| Nội dung trong `ScrollView` | ScrollView tự thêm inset |
+| `.sheet` của SwiftUI | Sheet tự chừa safe area |
+| Màn đã nằm trong `NavigationStack` | Không lồng thêm |
 
 ---
 
@@ -1064,12 +1019,9 @@ phải `blue-600` của Portal UI. Không tự đổi màu logo.
 
 | Asset app | Kích thước | Nền | Nguồn |
 |---|---|---|---|
-| `assets/images/icon.png` | 1024×1024 | **trắng đục** | logo, rộng 700/1024 |
-| `assets/images/splash-icon.png` | 1024×1024 | **trong suốt** | logo, rộng 640/1024 |
-| `assets/images/favicon.png` | 48×48 | trắng đục | logo, rộng 40/48 |
-| `assets/images/android-icon-foreground.png` | 1024×1024 | trong suốt | logo, rộng 620/1024 |
-| `assets/images/android-icon-monochrome.png` | 1024×1024 | trong suốt, logo **trắng** | logo `#FFFFFF` |
-| `assets/images/android-icon-background.png` | 512×512 | trắng đục | — |
+| `PortalApp/Assets.xcassets/AppIcon.appiconset/icon-1024.png` | 1024×1024 | **trắng đục** | logo, rộng 700/1024 |
+
+App chỉ có icon (không có splash riêng — `UILaunchScreen: {}` dùng nền trắng).
 
 ### Quy tắc bắt buộc khi dựng lại asset
 
@@ -1078,12 +1030,10 @@ phải `blue-600` của Portal UI. Không tự đổi màu logo.
    trắng trên nền trắng → logo vô hình. Đây là lỗi đã gặp và đã sửa.
 3. **Logo chiếm ~68% khung hình** trên icon (700/1024) — vùng an toàn của iOS.
 4. **Monochrome Android dùng logo trắng** `#FFFFFF`, không dùng `#A83C12`.
-5. **Nền splash và adaptive icon: `#FFFFFF`**, không phải `#208AEF` (màu Expo
-   mặc định) — đã đổi cho khớp nhận diện Diepxuan.
-6. **KHÔNG dùng `ios.icon` (Icon Composer `.icon`).** Định dạng đó chỉ Xcode 26+
-   đọc được. Nếu Sếp dùng Xcode cũ hơn, iOS **không đổi icon** dù build thành
-   công — app vẫn hiện icon cũ. Dùng `icon` ở cấp cao nhất (`icon.png`) để Expo
-   sinh `AppIcon.appiconset` chuẩn, tương thích mọi Xcode. Đây là lỗi đã gặp.
+5. **Nền icon: `#FFFFFF`** — đã đổi cho khớp nhận diện Diepxuan.
+6. **Icon khai báo trong `Assets.xcassets/AppIcon.appiconset`** (một file
+   1024×1024 + `Contents.json`), không dùng định dạng `.icon` của Icon Composer
+   (chỉ Xcode 26+ đọc được — iOS sẽ không đổi icon). Đây là lỗi đã gặp.
 
 ### Web cần làm gì
 
@@ -1105,8 +1055,7 @@ Hiện `public/favicon.ico` của Portal là **file rỗng 0 byte**. Agent web n
 **Lưu ý:** favicon và apple-touch-icon phải **nền đục** (trắng), không trong suốt
 — cùng lý do với icon app.
 
-Tham chiếu cách app đã làm: xem PR thêm logo, hoặc đọc `assets/images/` trong
-repo `portal-app`.
+Tham chiếu cách app đã làm: đọc `PortalApp/Assets.xcassets/` trong repo này.
 
 ---
 
@@ -1119,10 +1068,10 @@ repo `portal-app`.
 5. **Không đặt giá trị lẻ** (5px, 7px, 13px) — grid 4px.
 6. **Không ẩn menu `active=0`** — web hiện, app hiện, phải giống nhau.
 7. **Không tự đổi nhãn tiếng Việt** — chép từ view gốc.
-8. **Không dùng `<View>` làm root của màn hình** — phải là `SafeAreaView`, nếu
-   không tiêu đề bị tai thỏ che (lỗi đã gặp ở `/menu` và drawer).
-9. **Không hardcode `paddingTop: 59`** cho tai thỏ — máy khác nhau, phải dùng
-   `useSafeAreaInsets()`. Xem §8a.
+8. **Không để nội dung sát mép trên mà bỏ qua safe area** — tiêu đề sẽ bị tai
+   thỏ che (lỗi đã gặp ở `/menu` và drawer).
+9. **Không hardcode `paddingTop: 59`** cho tai thỏ — máy khác nhau, để SwiftUI
+   tự tính. Xem §8a.
 
 ---
 

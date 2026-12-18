@@ -29,9 +29,9 @@ HEARTBEAT.md
 MEMORY.md
 ```
 
-- `AGENTS.md`: protocol workspace — boot sequence, nguyên tắc "app không có nghiệp vụ", Expo rules, Git discipline, task cycle.
+- `AGENTS.md`: protocol workspace — boot sequence, nguyên tắc "app không có nghiệp vụ", Swift rules, Git discipline, task cycle.
 - `SOUL.md`: persona Bột (dùng chung Portal Agent), phục vụ Sếp, chỉ tiếng Việt.
-- `TOOLS.md`: môi trường Expo/Node, nhóm lệnh theo quyền, đường dẫn tra cứu Portal.
+- `TOOLS.md`: môi trường Swift/Xcode, nhóm lệnh theo quyền, đường dẫn tra cứu Portal.
 - `IDENTITY.md`: workspace, stack, giới hạn, trách nhiệm.
 - `USER.md`: thông tin Sếp.
 - `HEARTBEAT.md`: task định kỳ nếu có.
@@ -67,9 +67,9 @@ Tài liệu API: `docs/api/` — bind mount từ `/data/portal/docs/api` (đọc
 - Cấm tự đặt tên bảng/SP/field/label.
 - Cấm tạo API trong repo này; API thuộc `/data/portal`.
 - Cấm sửa file trong `/data/portal/`.
-- Expo: dùng `npx expo install`, không tin trí nhớ API, tra docs theo version.
-- `/ios`, `/android` không commit (CNG).
-- Build iOS phải qua EAS Cloud — máy dev không có Xcode.
+- Không tin trí nhớ về SwiftUI API — tra docs Apple hoặc thử bằng `swiftc`.
+- Không commit `portalapp.xcodeproj/` — sinh từ `project.yml` bằng XcodeGen. Không dùng CocoaPods.
+- Build iOS phải nhờ Sếp chạy `./dev.sh` trên Mac — máy dev (Linux) không có Xcode.
 - Git: mỗi task 1 branch = 1 PR mới, hoặc cập nhật PR đang mở liên quan; không commit thẳng `main`; được tự tạo PR cho task/heartbeat, chỉ commit + push lên PR mới/PR đang mở liên quan; không push main; không tự merge/close.
 
 ## 6. Task completion cycle
@@ -79,7 +79,7 @@ Tài liệu API: `docs/api/` — bind mount từ `/data/portal/docs/api` (đọc
 3. Kiểm tra API đã có chưa — chưa có thì báo Sếp, không tự tạo
 4. Implement đúng hành vi Portal
 5. Self-review UI/loading/error/empty/safe area
-6. Verify: `npx tsc --noEmit`, `npx expo lint`, chạy thật
+6. Verify: `swiftc -parse` + `swiftc -typecheck` phần Core, rồi nhờ Sếp chạy `./dev.sh` trên Mac
 7. Cập nhật tài liệu nếu cơ chế đổi
 8. Báo cáo bằng chứng cụ thể
 

@@ -10,6 +10,7 @@ không dùng Expo / React Native.
 | Chuyển sang SwiftUI | ✅ xong |
 | Đăng nhập + 2FA | ✅ xong |
 | Dashboard + ngăn kéo + cây menu | ✅ xong |
+| Chạm menu → mở màn danh mục | ✅ xong |
 | 11 màn danh mục | ✅ xong |
 | SQLite offline | ✅ xong |
 | Build Xcode | 🔶 chờ Sếp build trên Mac |

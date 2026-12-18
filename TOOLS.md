@@ -12,34 +12,29 @@ File này ghi chú các chi tiết riêng của môi trường `portal-app`.
 
 | Thành phần | Giá trị |
 |---|---|
-| Expo SDK | `~58.1.0` |
-| React Native | `0.88.1` |
-| React | `19.3.0` |
-| Expo Router | `~58.0.33` |
-| TypeScript | `~6.0.3` |
-| Node | v26.13.0 (engine `^22.13 \|\| ^24.3 \|\| ^26 \|\| >=27`) |
-| npm | 11.20.0 |
+| Ngôn ngữ | Swift 6.0 · SwiftUI |
+| iOS tối thiểu | 17.0 |
+| Toolchain Linux | Swift 6.1 (`/tmp/swift-6.1-RELEASE-debian12/usr/bin`) |
+| Project | XcodeGen (`project.yml`) — `brew install xcodegen` trên Mac |
 | OS | Debian 12 (Linux) — **không có Xcode** |
-| `eas-cli` | 27.11.0 (dùng `npx eas-cli@latest`) |
+| Máy build | Mac của Sếp (Xcode + xcodegen) |
 
 ## Lệnh theo nhóm quyền
 
 **Read-only (chạy luôn):**
 
 - `cat`, `head`, `tail`, `grep`, `rg`, `diff`, `ls`, `stat`
-- `npx tsc --noEmit` — typecheck
-- `npx expo lint` — lint
-- `npx expo-doctor` — chẩn đoán
+- `swiftc -parse <file.swift>` — kiểm cú pháp (mọi file Swift)
+- `swiftc -typecheck <file.swift>` — kiểm kiểu (chỉ file KHÔNG dùng SwiftUI)
+- `bash -n dev.sh` — kiểm cú pháp script
 - `git status/log/diff/show`
 - Đọc `/data/portal/` và `/data/portal/simba-docs/` để tra nghiệp vụ (read-only)
 
 **Ghi local (chạy luôn):**
 
-- Sửa file trong `src/`, `docs/`
-- `npm install` / `npx expo install` — cài dependency vào `node_modules`
+- Sửa file trong `PortalApp/`, `docs/`
 - `git checkout -b`, `git add`, `git commit`
 - `git push` lên nhánh PR mới hoặc PR đang mở liên quan; `gh pr create/edit` cho PR mới/PR liên quan — được phép tự động theo `AGENTS.md` §6 (quy tắc Git)
-- `npx expo start` — dev server local
 
 Quy tắc tuyệt đối: không push trực tiếp lên `main`; commit + push chỉ lên nhánh PR mới hoặc PR đang mở liên quan.
 
@@ -47,18 +42,19 @@ Quy tắc tuyệt đối: không push trực tiếp lên `main`; commit + push c
 
 - `gh pr merge/close`
 - `git reset --hard`, `git clean -fd`, force push
-- Sửa `app.json` (name, scheme, icons, plugins)
-- `npx eas-cli@latest build` / `submit` / `update` — tốn quota, có thể publish ra ngoài
-- `npx expo prebuild` — sinh `ios/`/`android/`
+- Sửa `project.yml` (bundle id, signing, Info.plist, deployment target)
 - Bất kỳ thao tác ghi vào `/data/portal/` (đó là repo khác — phải là task riêng)
 - Network ngoài: gọi API production, publish
 
 ## Lưu ý môi trường
 
-- **Không có Xcode** trên máy này → không `expo run:ios`. Dùng Expo Go để xem, EAS để build thật.
-- `web.output` trong `app.json` là `"server"` → export web cần `npx expo serve dist`, không chỉ static hosting.
-- Expo Go yêu cầu đăng nhập tài khoản Expo (từ SDK 57).
-- Tunnel (`npx expo start --tunnel`) dùng khi máy Sếp khác mạng với máy dev.
+- **Không có Xcode** trên máy này → không build/chạy được app. Chỉ `swiftc -parse` + `-typecheck` phần Core.
+- Build + chạy thật phải nhờ Sếp: `./dev.sh` (watch) hoặc `./dev.sh run` (một lần) trên Mac.
+- Log build/chạy ghi vào `logs/` — đọc tại chỗ, hoặc Sếp đặt `LOG_PUSH_HOST` để đẩy về máy này.
+- **Không commit `portalapp.xcodeproj/`** — sinh từ `project.yml` bằng XcodeGen.
+- Không dùng CocoaPods — chỉ Swift Package Manager (nếu cần thư viện).
+- Ký code: free provisioning (Apple ID thường), hết hạn 7 ngày.
+- SwiftUI **không có trên Linux** → chỉ parse được, không typecheck được phần giao diện.
 
 ## Đường dẫn tra cứu Portal
 

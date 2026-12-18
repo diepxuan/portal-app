@@ -51,7 +51,7 @@ struct DrawerView: View {
             Divider()
 
             // Cây menu — phần DUY NHẤT co giãn nên chiếm khoảng trống giữa.
-            MenuTreeView(isDrawer: true)
+            MenuTreeView(isDrawer: true, onSelectDict: onSelectDict)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
 
             Divider()
