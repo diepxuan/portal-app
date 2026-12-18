@@ -50,6 +50,22 @@ Build → cài → chạy (máy thật nếu cắm, không thì giả lập). Lo
 
 Log nằm trong thư mục project → agent đọc được, không cần Sếp copy.
 
+## 2b. Trên GitHub Actions — build không cần Mac
+
+`.github/workflows/ios-build.yml` chạy mỗi push/PR vào `main` trên `macos-15`:
+
+| Bước | Nội dung |
+|---|---|
+| Sinh project | `brew install xcodegen` → `xcodegen generate` |
+| Build giả lập | `-destination 'generic/platform=iOS Simulator'`, Debug |
+| Build thiết bị | `-destination 'generic/platform=iOS'`, Release, `CODE_SIGNING_ALLOWED=NO` |
+| Log | artifact `ci-logs`, giữ 14 ngày |
+
+Đây là bước **bắt buộc** sau khi sửa Swift — nó bắt lỗi biên dịch ngay trong PR.
+
+**Giới hạn:** CI không ký code (không có chứng chỉ/Apple ID). CI xanh KHÔNG bảo
+đảm cài được lên iPhone thật — cái đó vẫn cần `./dev.sh` trên Mac của Sếp.
+
 ## 3. Checklist runtime
 
 | # | Kiểm |

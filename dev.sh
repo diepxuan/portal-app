@@ -90,7 +90,18 @@ fi
 info() { printf '%s\n' "$*"; }
 ok()   { printf '%s%s%s\n' "$C_OK" "$*" "$C_END"; }
 warn() { printf '%s%s%s\n' "$C_WARN" "$*" "$C_END"; }
-err()  { printf '%s%s%s\n' "$C_ERR" "$*" "$C_END" >&2; }
+# Ghi lỗi ra stderr VÀ vào log build (nếu đã có).
+# Vì sao: có những lỗi do SCRIPT tự phát hiện rồi dừng (thiếu Development
+# Team, không có thiết bị) — xcodebuild không hề chạy nên log CŨ RỖNG, Sếp
+# mở log không thấy nguyên nhân. Ghi lỗi vào log để log luôn có nội dung.
+err()  {
+  printf '%s%s%s\n' "$C_ERR" "$*" "$C_END" >&2
+  if [ -n "${BUILD_LOG:-}" ] && [ -f "$BUILD_LOG" ]; then
+    # `|| true`: ghi log hỏng (đĩa đầy, quyền) KHÔNG được giết script dưới `set -e`.
+    printf '[%s] LỖI: %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$*" \
+      >>"$BUILD_LOG" 2>/dev/null || true
+  fi
+}
 dim()  { printf '%s%s%s\n' "$C_DIM" "$*" "$C_END"; }
 
 require_macos() {
@@ -197,15 +208,40 @@ app_bundle_id() {
   fi
 }
 
-# Development Team mà Xcode đã chọn cho project này (rỗng nếu chưa chọn).
+# Development Team để ký code — ưu tiên:
+#   1. biến IOS_TEAM_ID (Sếp chỉ định)
+#   2. project.pbxproj (Xcode đã chọn team)
+#   3. chứng chỉ ký đang có trên máy: "Apple Development: Tên (TEAMID)"
+#
+# Vì sao phải có đường 3: `project.yml` đặt DEVELOPMENT_TEAM: "" và
+# `ensure_project` sinh lại pbxproj mỗi khi project.yml đổi → team Sếp chọn
+# trong Xcode bị ghi đè, đọc pbxproj luôn ra rỗng → build máy thật thất bại.
 detect_team_id() {
-  local pbx="${PROJECT_FILE}/project.pbxproj"
-  [ -f "$pbx" ] || return 0
+  if [ -n "${IOS_TEAM_ID:-}" ]; then
+    printf '%s' "$IOS_TEAM_ID"
+    return 0
+  fi
 
-  # `DEVELOPMENT_TEAM = ABCDE12345;` — lấy giá trị khác rỗng đầu tiên.
-  # Chưa chọn team là bình thường → không được để grep fail giết script.
-  grep -oE 'DEVELOPMENT_TEAM = [A-Z0-9]+' "$pbx" 2>/dev/null \
-    | head -1 | awk '{print $3}' || true
+  local pbx="${PROJECT_FILE}/project.pbxproj"
+  if [ -f "$pbx" ]; then
+    local from_pbx
+    # `DEVELOPMENT_TEAM = ABCDE12345;` — lấy giá trị khác rỗng đầu tiên.
+    # Chưa chọn team là bình thường → không được để grep fail giết script.
+    from_pbx="$(grep -oE 'DEVELOPMENT_TEAM = [A-Z0-9]+' "$pbx" 2>/dev/null \
+      | head -1 | awk '{print $3}' || true)"
+    if [ -n "$from_pbx" ]; then
+      printf '%s' "$from_pbx"
+      return 0
+    fi
+  fi
+
+  # Team ID nằm trong ngoặc cuối tên chứng chỉ: "Apple Development: ... (ABCDE12345)".
+  if command -v security >/dev/null 2>&1; then
+    security find-identity -v -p codesigning 2>/dev/null \
+      | grep -oE '\([A-Z0-9]{10}\)' \
+      | head -1 | tr -d '()' || true
+  fi
+  return 0
 }
 
 # ─── Thiết bị ────────────────────────────────────────────────────────────────
@@ -218,7 +254,7 @@ detect_team_id() {
 UDID_RE='[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}|[0-9A-F]{8}-[0-9A-F]{16}'
 
 
-# UDID của iPhone đang cắm (rỗng nếu không có).
+# UDID của iPhone ĐANG KẾT NỐI (rỗng nếu không cắm máy).
 detect_iphone_udid() {
   command -v xcrun >/dev/null 2>&1 || return 0
 
@@ -227,13 +263,27 @@ detect_iphone_udid() {
     return 0
   fi
 
-  # `devicectl` chỉ liệt kê máy THẬT — khác `xctrace` (liệt kê cả giả lập).
-  # `|| true`: không có máy thì grep trả 1; script đặt `set -e` nên chuỗi thất
-  # bại sẽ GIẾT watch. Không tìm thấy máy là trạng thái bình thường, rỗng.
+  # CHỈ lấy máy ĐANG KẾT NỐI. `xcrun devicectl list devices` liệt kê CẢ máy
+  # đã ghép nhưng không cắm (State = unavailable). Không lọc thì script
+  # tưởng có máy thật → chọn máy thật → đòi ký code → thất bại, trong khi
+  # giả lập vẫn có sẵn. Đây là lỗi Sếp gặp: "không cắm máy thật nhưng vẫn
+  # chọn máy thật".
+  # `|| true`: không có máy thì grep trả 1; script đặt `set -e` nên chuỗi
+  # thất bại sẽ GIẾT watch. Không tìm thấy máy là trạng thái bình thường.
   xcrun devicectl list devices 2>/dev/null \
     | grep -iE 'iphone|ipad' \
+    | grep -vi 'unavailable' \
     | grep -oE "$UDID_RE" \
     | head -1 || true
+}
+
+# Có iPhone đã ghép nhưng KHÔNG kết nối? (để báo cho Sếp biết vì sao script
+# chọn giả lập thay vì máy thật)
+has_offline_iphone() {
+  command -v xcrun >/dev/null 2>&1 || return 1
+  xcrun devicectl list devices 2>/dev/null \
+    | grep -iE 'iphone|ipad' \
+    | grep -qi 'unavailable'
 }
 
 # UDID của giả lập đang bật, hoặc giả lập iPhone tốt nhất (rỗng nếu không có).
@@ -323,10 +373,11 @@ build_app() {
   local -a signing
   if [ "$kind" = 'device' ]; then
     local team
-    team="${IOS_TEAM_ID:-$(detect_team_id)}"
+    team="$(detect_team_id)"
     if [ -z "$team" ]; then
       err "Không đọc được Development Team — cài lên máy thật CẦN ký code."
-      err "Mở Xcode → Signing & Capabilities → chọn Team, hoặc đặt IOS_TEAM_ID."
+      err "Mở Xcode → Signing & Capabilities → chọn Team,"
+      err "hoặc đặt IOS_TEAM_ID=XXXXXXXXXX ./dev.sh"
       return 1
     fi
     signing=(DEVELOPMENT_TEAM="$team" CODE_SIGN_STYLE=Automatic)
@@ -389,6 +440,11 @@ cmd_run() {
 
   device="$(detect_iphone_udid)"
   simulator="$(detect_simulator_udid)"
+
+  if [ -z "$device" ] && has_offline_iphone; then
+    warn "iPhone đã ghép nhưng chưa kết nối (State unavailable) —"
+    warn "cắm cáp để build lên máy thật; lần này chạy trên giả lập."
+  fi
 
   local status=0
   if [ -n "$device" ]; then
@@ -769,8 +825,10 @@ dev.sh — build + chạy app iOS (SwiftUI)
   ./dev.sh generate   sinh portalapp.xcodeproj từ project.yml
 
 Biến môi trường:
-  IOS_DEVICE       UDID/tên iPhone thật (trống = tự phát hiện)
+  IOS_DEVICE       UDID/tên iPhone thật (trống = tự phát hiện, chỉ lấy máy
+                   ĐANG KẾT NỐI — máy đã ghép nhưng chưa cắm bị bỏ qua)
   IOS_SIMULATOR    UDID giả lập (trống = tự chọn)
+  IOS_TEAM_ID      Development Team để ký (trống = đọc pbxproj / chứng chỉ)
   WATCH_INTERVAL   chu kỳ kiểm GitHub, giây (mặc định 60)
   WATCH_BRANCH     nhánh theo dõi (mặc định main)
   LOG_PUSH_HOST    vd root@10.0.0.122 — đẩy log sang máy khác (tuỳ chọn)

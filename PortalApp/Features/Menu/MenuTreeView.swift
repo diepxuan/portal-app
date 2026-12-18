@@ -241,7 +241,7 @@ struct MenuTreeView: View {
                 error = nil
                 fromCache = false
 
-                db?.saveMenu(fetched.data, stats: fetchedStats)
+                db.saveMenu(fetched.data, stats: fetchedStats)
             } else if !hadCache {
                 // Không có DB (lỗi mở) → gọi API trực tiếp, không crash.
                 let fetched = try await APIClient.shared.fetchMenu(token: token)

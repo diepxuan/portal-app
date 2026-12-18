@@ -29,6 +29,36 @@ Cập nhật lần cuối: 2026-12-18 — chuyển sang Swift + SwiftUI (PR #42)
 > (2026-12-18) app là Swift + SwiftUI; nhắc `src/app/*.tsx`, `expo`, `EAS`,
 > `npx expo install` trong các mục cũ chỉ để tra lại bối cảnh, KHÔNG áp dụng nữa.
 
+### 1h. Sửa logic chọn thiết bị + thêm CI (2026-12-18)
+
+**Lỗi Sếp gặp:** build thất bại "Không đọc được Development Team" dù không cắm
+máy thật. Hai nguyên nhân, đều đã sửa:
+
+| Nguyên nhân | Sửa |
+|---|---|
+| `devicectl list devices` liệt kê CẢ máy đã ghép nhưng chưa cắm (`State = unavailable`) → script chọn máy thật, đòi ký code | `detect_iphone_udid` lọc bỏ dòng `unavailable`; thêm `has_offline_iphone` để báo rõ rồi chuyển sang giả lập |
+| `project.yml` đặt `DEVELOPMENT_TEAM: ""` và `ensure_project` sinh lại pbxproj khi project.yml đổi → team Sếp chọn trong Xcode bị ghi đè | `detect_team_id` ưu tiên `IOS_TEAM_ID` → pbxproj → chứng chỉ ký có trên máy (`security find-identity`) |
+
+**Hai lỗi tiềm ẩn phát hiện thêm trong lúc điều tra:**
+
+1. **`project.yml` không khai báo scheme nào** → XcodeGen sinh project KHÔNG có
+   `.xcscheme` → `xcodebuild -scheme portalapp` sẽ báo "does not contain a scheme
+   named portalapp". Lỗi này chưa từng lộ vì các lần build trước dừng sớm ở bước
+   ký code. Đã thêm `schemes:` vào project.yml — kiểm chứng bằng XcodeGen build
+   trên Linux (sinh ra `xcshareddata/xcschemes/portalapp.xcscheme`).
+2. **`project.yml` thiếu `CFBundleShortVersionString`/`CFBundleVersion`** →
+   XcodeGen ghi số cứng `1.0`/`1` thay cho `$(MARKETING_VERSION)` và làm bẩn
+   working tree mỗi lần sinh project. Đã thêm cả hai key dạng `$(...)`.
+
+**Lỗi thứ ba đã sửa:** thông báo lỗi do script tự phát hiện chỉ ra stderr, không
+vào log → log `logs/build-*.log` rỗng 0 byte. Giờ `err()` ghi cả vào `$BUILD_LOG`.
+
+**CI:** `.github/workflows/ios-build.yml` (runner `macos-15`) — sinh project,
+build giả lập, build thiết bị không ký, tải log về artifact. Repo public nên
+phút runner macOS miễn phí; Actions đang bật nhưng là "selected actions" (chỉ
+cho phép danh sách pattern — cần xem lại nếu action không chạy). CI KHÔNG ký
+được code → không thay được `./dev.sh` trên Mac.
+
 ### 1g. Chuyển sang Swift + SwiftUI (2026-12-18)
 
 **Lý do Sếp yêu cầu:** bug `RNSSafeAreaView` crash iOS 26 kéo dài nhiều vòng vì
