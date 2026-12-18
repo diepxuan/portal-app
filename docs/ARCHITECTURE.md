@@ -2,22 +2,19 @@
 
 ## 1. Tổng quan
 
-`portal-app` là app **universal** (iOS + Android + Web) dùng Expo, giao diện di động cho hệ thống
+`portal-app` là app **iOS native** viết bằng Swift + SwiftUI, giao diện di động cho hệ thống
 Portal. Backend và toàn bộ nghiệp vụ nằm ở repo Portal (Laravel + Livewire + SQL Server Simba).
 
 ```
 ┌──────────────────────────────────────────────────────────┐
 │  portal-app (repo này)                                   │
-│  Expo SDK 58 · React Native 0.88 · Expo Router 58        │
+│  Swift 6 · SwiftUI · iOS 17+                             │
 │                                                          │
-│  src/app/          routes (file-based)                   │
-│  src/components/   UI dùng chung                         │
-│  src/api/          client gọi /api/v1                    │
-│  src/tokens/       design token port từ Portal           │
+│  PortalApp/Features/   màn hình                          │
+│  PortalApp/Core/       API client, session, SQLite       │
+│  PortalApp/Design/     design token từ Portal            │
 │                                                          │
-│  ├── iOS      (native)                                   │
-│  ├── Android  (native)                                   │
-│  └── Web      (react-native-web)                         │
+│  project.yml           cấu hình project (XcodeGen)       │
 └────────────────────────┬─────────────────────────────────┘
                          │ HTTPS + Bearer token (Sanctum)
                          ▼
@@ -41,7 +38,7 @@ Portal. Backend và toàn bộ nghiệp vụ nằm ở repo Portal (Laravel + Li
 | UI mobile | **portal-app** (repo này) | Dựng mới |
 | API | Portal | Auth xong (`auth/token`, `auth/revoke`, `me`); nghiệp vụ chưa có — xem `docs/api/` |
 | Nghiệp vụ (tên bảng, SP, validate) | Portal + simba-docs | App chỉ tra, không tự đặt |
-| Design token | Portal `docs/DESIGN.md` | App port sang `src/tokens/` |
+| Design token | Portal `docs/DESIGN.md` | App port sang `PortalApp/Design/Tokens.swift` |
 
 **Nguyên tắc:** app là lớp trình bày. Không có business rule nào được định nghĩa trong app.
 
@@ -49,31 +46,25 @@ Portal. Backend và toàn bộ nghiệp vụ nằm ở repo Portal (Laravel + Li
 
 ```
 portal-app/
-├── src/
-│   ├── app/                  # Expo Router routes — MỖI FILE LÀ 1 SCREEN
-│   │   ├── _layout.tsx       # root navigator
-│   │   ├── index.tsx         # màn hình đầu
-│   │   └── (group)/          # nhóm route (auth), (app)
-│   ├── components/           # UI component (không phải route)
-│   ├── hooks/                # custom hooks
-│   ├── constants/            # hằng số theme
-│   ├── api/                  # HTTP client + types (sẽ thêm)
-│   └── tokens/               # design token port từ Portal (sẽ thêm)
-├── assets/                   # icon, splash, image
-├── docs/                     # tài liệu dự án (file này)
-├── app.json                  # cấu hình Expo
-├── package.json
-└── tsconfig.json
+├── PortalApp/
+│   ├── App.swift              # điểm vào + rẽ nhánh đăng nhập
+│   ├── Core/                  # APIClient, Models, SessionStore, Keychain, Database
+│   ├── Design/                # Tokens.swift, Components.swift
+│   └── Features/              # Login, TwoFactor, Home, Drawer, Menu, Dict
+├── project.yml                # cấu hình project (XcodeGen) — KHÔNG commit .xcodeproj
+├── dev.sh                     # build + chạy + log
+├── docs/                      # tài liệu dự án (file này)
+└── logs/                      # log build/chạy (gitignore)
 ```
 
-**Quy tắc:** mọi file trong `src/app/` là route. Không đặt logic không-route ở đó.
+**Quy tắc:** không commit `portalapp.xcodeproj/` — sinh lại từ `project.yml`.
 
 ## 4. Luồng dữ liệu (sau khi có API)
 
 ```
-Screen (src/app/...)
+View (PortalApp/Features/...)
    ↓ gọi
-src/api/client.ts          (fetch + Bearer token + X-Company-Id + X-Year)
+Core/APIClient.swift       (URLSession + Bearer token + X-Company-Id + X-Year)
    ↓ HTTPS
 Portal /api/v1/*           (Laravel Sanctum + Service layer)
    ↓ gọi
@@ -86,11 +77,12 @@ JSON → screen render
 
 | Ràng buộc | Hệ quả |
 |---|---|
-| Không có Xcode trên máy dev (Linux) | Build iOS phải qua EAS Cloud, hoặc chạy Expo Go để xem |
-| `/ios`, `/android` không commit | Sinh tự động (CNG); cấu hình qua `app.json` + config plugins |
-| Expo Go chỉ có module bundled | Thêm thư viện native → phải dev build |
-| `web.output: "server"` trong app.json | Web export cần `npx expo serve`, không chỉ static |
-| Node engine `^22.13 \|\| ^24.3 \|\| ^26 \|\| >=27` | Máy dev dùng v26.13.0 — OK |
+| Máy dev (Linux) không có Xcode | Không build được; chỉ `swiftc -parse` + `swiftc -typecheck` phần Core. Build phải nhờ Sếp chạy `./dev.sh run` trên Mac |
+| Không có Apple Developer Program | Free provisioning — app hết hạn sau 7 ngày, không chia sẻ `.ipa` |
+| `portalapp.xcodeproj/` không commit | Sinh từ `project.yml` bằng XcodeGen |
+| Không dùng CocoaPods | Chỉ Swift Package Manager |
+| iOS 17+ | Cần cho `@Observable` / `NavigationStack` API hiện đại |
+| Log ở `logs/` | Ghi bởi `dev.sh`, đọc tại chỗ để chẩn đoán |
 
 ## 6. Điều KHÔNG làm
 

@@ -8,7 +8,7 @@
 3. Kiểm tra API có chưa
 4. Implement
 5. Self-review
-6. Verify (tsc + lint + chạy thật)
+6. Verify (parse + typecheck + chạy thật trên Mac)
 7. Cập nhật tài liệu
 8. Báo cáo bằng chứng
 ```
@@ -47,24 +47,24 @@ Nếu endpoint chưa có:
 Quy tắc:
 
 - Route mới → file trong `src/app/`, khai báo trong `_layout.tsx` nếu cần
-- Component dùng chung → `src/components/`
-- Gọi API → `src/api/` (khi có client)
-- Màu/cỡ chữ → `src/tokens/`, không hardcode
+- Màn hình → `PortalApp/Features/`
+- Gọi API → `PortalApp/Core/APIClient.swift`
+- Màu/cỡ chữ → `PortalApp/Design/Tokens.swift`, không hardcode
 - Tiếng Việt cho mọi text hiển thị
 - Comment trong code, tên biến mô tả nghiệp vụ: tiếng Việt (xem `AGENTS.md` §0.1)
 
 ## 5. Bước 6 — Verify (không được bỏ)
 
 ```bash
-npx tsc --noEmit     # phải 0 lỗi
-npx expo lint        # phải sạch (warning chấp nhận được nếu có lý do)
-npx expo start       # chạy thật, mở web (w) hoặc Expo Go
+swiftc -parse $(find PortalApp -name '*.swift')   # cú pháp
+swiftc -typecheck PortalApp/Core/...              # kiểu phần Core
+./dev.sh run                                      # Sếp chạy trên Mac
 ```
 
 Bằng chứng phải nêu rõ:
-- Đã chạy trên nền tảng nào (web / Expo Go / thiết bị)
-- Typecheck: pass/fail
-- Lint: pass/fail (số warning nếu có)
+- Đã chạy trên Mac chưa (máy thật / giả lập)
+- Parse: pass/fail
+- Typecheck Core: pass/fail
 
 ## 6. Git flow
 
@@ -89,7 +89,7 @@ Quy tắc:
 feat: thêm màn hình danh mục khách hàng
 fix: sửa format số tiền âm
 docs: cập nhật API contract
-chore: nâng expo-router
+chore: nâng version Swift
 ```
 
 ## 8. Định nghĩa "XONG"
@@ -107,5 +107,5 @@ chore: nâng expo-router
 | API chưa có | Ghi backlog, báo Sếp, dừng |
 | Thiếu tên field/label | Tra `simba-docs`/component gốc; vẫn thiếu → hỏi Sếp |
 | Lỗi build native | Báo Sếp (cần EAS / Apple account) |
-| Không có device để test | Dùng web export + Expo Go, báo rõ giới hạn |
+| Không build được trên Mac | Ghi rõ 'chưa build trên Mac', chỉ nêu những gì đã kiểm |
 | Lỗi lạ sau 2-3 lần thử | Dừng, đọc lại code từ đầu, không đoán mò |

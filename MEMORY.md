@@ -9,17 +9,75 @@ Cập nhật lần cuối: 2026-11-28 — merge PR #3 (tầng auth), bypass Clou
 
 ## 0. Quy tắc cố định
 
+- **Dự án đã chuyển hẳn sang Swift + SwiftUI** (2026-12-18, yêu cầu Sếp) — không còn Expo / React Native. Xem §1g.
 - **Luôn tiếng Việt.** Chat, báo cáo, commit message, mô tả PR, tài liệu, comment code, text trong app — không cần Sếp nhắc lại. Chi tiết: `AGENTS.md` §0.1.
 - **App không chứa nghiệp vụ.** Mọi tên bảng/SP/field/label lấy từ Portal (`/data/portal/`). Xem `docs/PORTAL-REFERENCE.md`.
 - **Không tự tạo API.** Endpoint là việc của repo Portal; app chỉ gọi.
-- **Dùng `npx expo install`**, không `npm install` cho package mới.
-- **Không commit `/ios`, `/android`** (CNG).
-- **Không tin trí nhớ về Expo API** — tra docs version tương ứng.
-- Typecheck + lint phải pass trước khi báo xong.
+- **Không commit `portalapp.xcodeproj/`** — sinh từ `project.yml` bằng XcodeGen.
+- **Không tin trí nhớ về SwiftUI API** — tra docs Apple / thử bằng `swiftc`.
+- Không đổi `project.yml` mà không báo Sếp.
+- Verify: `swiftc -parse` + `swiftc -typecheck` Core + nhờ Sếp `./dev.sh run` trên Mac.
+- Không báo "đã xong" khi chưa chạy trên Mac.
 
 ---
 
 ## 1. Nhật ký
+
+### 1g. Chuyển sang Swift + SwiftUI (2026-12-18)
+
+**Lý do Sếp yêu cầu:** bug `RNSSafeAreaView` crash iOS 26 kéo dài nhiều vòng vì
+phải đi qua nhiều lớp bên thứ ba; agent không build được (Linux) nên mù mỗi lần sửa.
+
+**Đã làm:**
+
+| Hạng mục | Kết quả |
+|---|---|
+| Code Swift | 16 file, **3.655 dòng** (thay 6.538 dòng TSX) |
+| Xoá Expo | `package.json`, `app.json`, `eas.json`, `tsconfig.json`, `eslint.config.js`, `node_modules/`, `src/`, `assets/` |
+| Project | `project.yml` (XcodeGen) — không commit `.xcodeproj` |
+| `dev.sh` | viết lại cho Swift: `run`, `build`, `watch`, `status`, `logs`, `generate` |
+
+**Kiến trúc Swift:**
+
+```
+PortalApp/
+  App.swift              điểm vào + rẽ nhánh đăng nhập
+  Core/                  APIClient, Models, SessionStore, Keychain, Database, DatabaseStore
+  Design/                Tokens, Components
+  Features/              Login, TwoFactor, Home, Drawer, Menu, Dict
+project.yml
+dev.sh                   log vào logs/
+```
+
+**Bỏ luôn bảng `vat_tu` trong schema** — nó không còn được dùng từ khi chuyển sang
+`dict_entry` generic. Schema Swift giờ chỉ còn 2 version: `menu` + `dict_entry`.
+
+**Kiểm tra được trên Linux (đã cài Swift 6.1):**
+
+```bash
+swiftc -parse $(find PortalApp -name '*.swift')        # cú pháp — OK
+swiftc -typecheck PortalApp/Core/*.swift                # kiểu Core — OK
+```
+
+**Không typecheck được SwiftUI trên Linux** (`no such module 'SwiftUI'`). Đó là
+giới hạn, ghi rõ trong `docs/TESTING.md`.
+
+**Bẫy đã gặp khi viết Swift:**
+
+| Bẫy | Sửa |
+|---|---|
+| `/**` trong comment mở comment lồng nhau (Swift hỗ trợ lồng!) → `unterminated '/*' comment` | Đổi `V1/**` thành `V1/<resources>` |
+| `URLSession` trên Linux ở `FoundationNetworking` | `#if canImport(FoundationNetworking)` |
+| `MenuPortal` không conform `Equatable` → `MenuNode` không synthesize được | thêm `Equatable` |
+| `hasChildren` khai báo `let` nhưng gán lại khi dựng cây | đổi thành `var` |
+| `xcodegen` build được trên Linux nhưng **crash khi generate** (XcodeProj) | Chỉ Sếp chạy được trên Mac |
+
+**XcodeGen:** compile được trên Linux (Swift 6.1, 225s) nhưng chạy `generate` thì
+crash `Signal 11` — lỗi `XcodeProj` trên Linux. Không sửa được → Sếp chạy `brew
+install xcodegen` trên Mac.
+
+---
+
 
 ### Khởi tạo repo (session đầu)
 
