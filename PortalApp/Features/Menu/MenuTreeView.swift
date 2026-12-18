@@ -24,7 +24,6 @@ struct MenuTreeView: View {
     @State private var fromCache = false
     @State private var syncing = false
     @State private var statusNote: String?
-    @State private var searchTask: Task<Void, Never>?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -60,10 +59,10 @@ struct MenuTreeView: View {
                         .font(.system(size: Tokens.FontSize.sm))
                         .foregroundColor(Tokens.Color.error)
                         .multilineTextAlignment(.center)
-                    Button("Thử lại") { Task { await load(search) } }
+                    Button("Thử lại") { Task { await load() } }
                         .font(.system(size: Tokens.FontSize.sm, weight: .medium))
                 }
-            } else if roots.isEmpty {
+            } else if filteredRoots.isEmpty {
                 centered {
                     Text("Không có menu phù hợp.")
                         .font(.system(size: Tokens.FontSize.sm))
@@ -72,7 +71,7 @@ struct MenuTreeView: View {
             } else {
                 ScrollView {
                     LazyVStack(spacing: 0) {
-                        ForEach(roots) { node in
+                        ForEach(filteredRoots) { node in
                             nodeRow(node, depth: 0)
                         }
                     }
@@ -86,6 +85,45 @@ struct MenuTreeView: View {
         .sheet(item: $selected) { node in
             MenuDetailSheet(node: node)
         }
+    }
+
+    // MARK: - Lọc theo từ khoá (LOCAL)
+
+    /**
+     * Cây menu sau khi lọc theo từ khoá.
+     *
+     * Lọc LOCAL trên cây đã tải, KHÔNG gọi API mỗi ký tự:
+     * - API có `?search=` nhưng trả về cây ĐÃ CẮT (mất tổ tiên) → khó mở lại
+     * - Lọc local chạy được khi OFFLINE, dùng dữ liệu SQLite
+     *
+     * Giữ tổ tiên của node khớp để cây còn đường dẫn mở tới nó.
+     */
+    private var filteredRoots: [MenuNode] {
+        let keyword = search.trimmingCharacters(in: .whitespaces).lowercased()
+        if keyword.isEmpty {
+            return roots
+        }
+
+        func match(_ node: MenuNode) -> Bool {
+            node.name.lowercased().contains(keyword)
+                || node.menuid.lowercased().contains(keyword)
+        }
+
+        func filter(_ node: MenuNode) -> MenuNode? {
+            let keptChildren = (node.children ?? []).compactMap(filter)
+
+            if match(node) || !keptChildren.isEmpty {
+                var copy = node
+                copy.children = keptChildren.isEmpty ? nil : keptChildren
+                copy.hasChildren = !keptChildren.isEmpty
+
+                return copy
+            }
+
+            return nil
+        }
+
+        return roots.compactMap(filter)
     }
 
     // MARK: - Thanh tìm kiếm
@@ -105,17 +143,10 @@ struct MenuTreeView: View {
                 RoundedRectangle(cornerRadius: Tokens.Radius.md)
                     .stroke(Tokens.Color.border, lineWidth: 1)
             )
-            .onChange(of: search) { _, newValue in
-                // Debounce nhẹ: chờ user gõ xong rồi mới gọi API.
-                searchTask?.cancel()
-                let trimmed = newValue.trimmingCharacters(in: .whitespaces)
-                if trimmed.isEmpty || trimmed.count >= 2 {
-                    searchTask = Task {
-                        try? await Task.sleep(nanoseconds: 300_000_000)
-                        guard !Task.isCancelled else { return }
-                        await load(newValue)
-                    }
-                }
+            .onChange(of: search) { _, _ in
+                // Lọc LOCAL trên cây đã có — không gọi API mỗi ký tự.
+                // Nhờ vậy tìm kiếm vẫn chạy khi OFFLINE (dùng menu trong SQLite).
+                expanded = []
             }
 
             if isDrawer, let stats {
@@ -136,8 +167,11 @@ struct MenuTreeView: View {
 
     // MARK: - Tải dữ liệu
 
-    /// Tải menu theo từ khoá từ API.
-    private func load(_ keyword: String) async {
+    /// Tải lại toàn bộ menu từ API (nút "Thử lại").
+    ///
+    /// Không nhận từ khoá: tìm kiếm là lọc LOCAL trên cây đã tải
+    /// (`filteredRoots`), nên vẫn chạy được khi offline.
+    private func load() async {
         guard let token = session.token else { return }
 
         loading = true
@@ -242,12 +276,24 @@ struct MenuTreeView: View {
 
     // MARK: - Dòng menu
 
-    @ViewBuilder
-    private func nodeRow(_ node: MenuNode, depth: Int) -> some View {
+    /**
+     * Một dòng menu — ĐỆ QUY cho cây con.
+     *
+     * Trả `AnyView` chứ KHÔNG `some View`: hàm đệ quy gọi lại chính nó, mà
+     * kiểu opaque (`some View`) không được định nghĩa thông qua chính nó —
+     * compiler báo "opaque return type was inferred as ..., which defines the
+     * opaque type in terms of itself". `AnyView` xoá kiểu để đệ quy hợp lệ.
+     *
+     * Chi phí không đáng kể: cây menu mở dần từng nhánh, không render cả 665
+     * node một lúc.
+     */
+    private func nodeRow(_ node: MenuNode, depth: Int) -> AnyView {
         let hasChildren = !(node.children?.isEmpty ?? true)
-        let isOpen = expanded.contains(node.menuid)
+        // Khi đang tìm kiếm: tự mở hết để thấy kết quả nằm sâu trong nhánh.
+        let searching = !search.trimmingCharacters(in: .whitespaces).isEmpty
+        let isOpen = searching || expanded.contains(node.menuid)
 
-        VStack(alignment: .leading, spacing: 0) {
+        return AnyView(VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top, spacing: Tokens.Spacing.sm) {
                 Button {
                     selected = node
@@ -303,6 +349,7 @@ struct MenuTreeView: View {
         .padding(.trailing, Tokens.Spacing.lg)
         .padding(.vertical, Tokens.Spacing.xs)
         .opacity(node.isActive ? 1 : 0.55)
+        )
     }
 
     private func toggle(_ menuid: String) {

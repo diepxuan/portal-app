@@ -44,18 +44,11 @@ targets:
       - path: PortalApp
     settings:
       base:
-        # Tên hiển thị trên màn hình chính
-        INFOPLIST_KEY_CFBundleDisplayName: Portal
-        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
-        INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents: YES
-        INFOPLIST_KEY_UILaunchScreen_Generation: YES
-        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: UIInterfaceOrientationPortrait
-        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: UIInterfaceOrientationPortrait
-        # App nền sáng cố định — không hỗ trợ dark mode.
-        INFOPLIST_KEY_UIUserInterfaceStyle: Light
-        # Chữ status bar luôn TỐI (nền sáng) — không phụ thuộc dark mode máy.
-        INFOPLIST_KEY_UIStatusBarStyle: UIStatusBarStyleDarkContent
-        INFOPLIST_KEY_UIViewControllerBasedStatusBarAppearance: NO
+        # KHÔNG dùng INFOPLIST_KEY_*: khi có `info.path` (plist viết tay) thì
+        # các setting đó bị Xcode BỎ QUA — key sẽ không có trong Info.plist và
+        # app chạy sai (vd thiếu UILaunchScreen → chế độ tương thích, viền đen).
+        # Mọi key phải nằm ở `info.properties` bên dưới.
+        TARGETED_DEVICE_FAMILY: "1"
     info:
       path: PortalApp/Info.plist
       properties:
@@ -67,3 +60,12 @@ targets:
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: false
         UIUserInterfaceStyle: Light
+        # 4 key dưới đây PHẢI nằm trong plist (không chỉ ở build setting):
+        # UILaunchScreen thiếu → app chạy chế độ tương thích, bị viền đen.
+        UILaunchScreen: {}
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        UIStatusBarStyle: UIStatusBarStyleDarkContent
+        UIViewControllerBasedStatusBarAppearance: false

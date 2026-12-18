@@ -22,7 +22,6 @@ struct DictListView: View {
     @State private var error: String?
     @State private var search = ""
     @State private var selected: DictRow?
-    @State private var searchTask: Task<Void, Never>?
 
     /// Số dòng mỗi trang.
     private let pageSize = 50
@@ -38,11 +37,15 @@ struct DictListView: View {
             await initialize()
         }
         .task(id: search) {
-            await searchTask?.cancel()
             let keyword = search.trimmingCharacters(in: .whitespaces)
-            if search.isEmpty {
+
+            // Xoá từ khoá → phải quay lại danh sách đầy đủ.
+            // Thiếu nhánh này thì danh sách kẹt ở kết quả tìm cuối cùng.
+            if keyword.isEmpty {
+                await reloadFirstPage()
                 return
             }
+
             // Debounce 300ms: không query mỗi ký tự.
             try? await Task.sleep(nanoseconds: 300_000_000)
             guard !Task.isCancelled else { return }
@@ -291,6 +294,15 @@ struct DictListView: View {
         guard !next.isEmpty else { return }
 
         items.append(contentsOf: next)
+    }
+
+    /// Nạp lại trang đầu (khi xoá từ khoá tìm kiếm).
+    private func reloadFirstPage() async {
+        guard let db = DatabaseStore.shared.database(companyId: session.companyId) else {
+            return
+        }
+
+        items = db.readDict(key: config.key, hasKsd: config.hasKsd, pageSize: pageSize)
     }
 
     /// Tìm trong SQLite — index + LIKE, ~5ms cho 3.662 dòng.

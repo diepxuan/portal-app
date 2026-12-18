@@ -15,7 +15,7 @@
 import Foundation
 
 /// Một dòng trong bảng chi tiết — nhãn tiếng Việt + đường dẫn field.
-struct DictDetailField: Identifiable {
+struct DictDetailField: Identifiable, Hashable {
     let label: String
     /// Đường dẫn field trong object API, hỗ trợ lồng: `quy_doi.dvt_ban`
     let path: String
@@ -29,7 +29,7 @@ struct DictDetailField: Identifiable {
     var id: String { path }
 }
 
-struct DictConfig: Identifiable {
+struct DictConfig: Identifiable, Hashable {
     /// Khoá khớp `portal.route` — dùng làm `dict_key` trong SQLite.
     let key: String
     /// Endpoint API, không có tiền tố `/api/v1`

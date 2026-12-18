@@ -42,6 +42,17 @@ struct APIError: Error, Equatable {
     }
 }
 
+/**
+ * HTTP client dùng chung.
+ *
+ * `@MainActor`: mọi lời gọi đi qua đây thực tế đều từ UI (SwiftUI View là
+ * MainActor) hoặc `SessionStore` (@MainActor). Chụm về MainActor để tránh
+ * tranh chấp dữ liệu trên `companyId` / `year`, đúng kiểu Swift 6 yêu cầu.
+ *
+ * Chi phí không đáng kể: URLSession vẫn tự chạy I/O trên hàng đợi riêng của
+ * nó — chỉ phần đọc/ghi thuộc tính của client nằm trên MainActor.
+ */
+@MainActor
 final class APIClient {
     static let shared = APIClient()
 

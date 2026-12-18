@@ -143,6 +143,16 @@ app_bundle_id() {
   fi
 }
 
+# Development Team mà Xcode đã chọn cho project này (rỗng nếu chưa chọn).
+detect_team_id() {
+  local pbx="${PROJECT_FILE}/project.pbxproj"
+  [ -f "$pbx" ] || return 0
+
+  # `DEVELOPMENT_TEAM = ABCDE12345;` — lấy giá trị khác rỗng đầu tiên.
+  grep -oE 'DEVELOPMENT_TEAM = [A-Z0-9]+' "$pbx" 2>/dev/null \
+    | head -1 | awk '{print $3}'
+}
+
 # ─── Thiết bị ────────────────────────────────────────────────────────────────
 
 # UDID của iPhone đang cắm (rỗng nếu không có).
@@ -234,12 +244,32 @@ wait_unlock_and_launch() {
 
 # ─── Build ───────────────────────────────────────────────────────────────────
 
-# Build app. $1 = destination (`generic/platform=iOS,id=<UDID>` hoặc simulator).
+# Build app.
+#   $1 = destination (`generic/platform=iOS,id=<UDID>` hoặc `platform=iOS Simulator,id=<UDID>`)
+#   $2 = `device` | `simulator`
+#
+# KÝ CODE: giả lập TẮT (không cần), máy thật PHẢI BẬT — thiếu ký thì
+# `devicectl install` từ chối ("invalid code signature").
 build_app() {
-  local destination="$1" derived="${PROJECT_DIR}/build/DerivedData"
+  local destination="$1" kind="${2:-device}"
+  local derived="${PROJECT_DIR}/build/DerivedData"
   local exit_code=0
 
-  log "xcodebuild destination: ${destination}"
+  local -a signing
+  if [ "$kind" = 'device' ]; then
+    local team
+    team="${IOS_TEAM_ID:-$(detect_team_id)}"
+    if [ -z "$team" ]; then
+      err "Không đọc được Development Team — cài lên máy thật CẦN ký code."
+      err "Mở Xcode → Signing & Capabilities → chọn Team, hoặc đặt IOS_TEAM_ID."
+      exit 1
+    fi
+    signing=(DEVELOPMENT_TEAM="$team" CODE_SIGN_STYLE=Automatic)
+  else
+    signing=(CODE_SIGNING_ALLOWED=NO)
+  fi
+
+  log "xcodebuild destination: ${destination} (${kind})"
 
   # KHÔNG `-quiet`: cần log đầy đủ để đọc khi lỗi.
   xcodebuild \
@@ -248,7 +278,7 @@ build_app() {
     -configuration Release \
     -destination "$destination" \
     -derivedDataPath "$derived" \
-    CODE_SIGNING_ALLOWED=NO \
+    "${signing[@]}" \
     build >>"$BUILD_LOG" 2>&1 || exit_code=$?
 
   if [ "$exit_code" -ne 0 ]; then
@@ -260,15 +290,21 @@ build_app() {
   return 0
 }
 
-# Đường dẫn file .app sau khi build.
+# Đường dẫn file .app sau khi build. $1 = `device` | `simulator`.
+#
+# PHẢI truyền kind: DerivedData giữ lại bản build CŨ của đích kia, nếu không
+# phân biệt thì build giả lập xong lại lấy nhầm .app của máy thật (cũ).
 built_app_path() {
-  local device_dir="${PROJECT_DIR}/build/DerivedData/Build/Products/Release-iphoneos"
-  local sim_dir="${PROJECT_DIR}/build/DerivedData/Build/Products/Release-iphonesimulator"
+  local kind="${1:-device}"
+  local dir
+  if [ "$kind" = 'simulator' ]; then
+    dir="${PROJECT_DIR}/build/DerivedData/Build/Products/Release-iphonesimulator"
+  else
+    dir="${PROJECT_DIR}/build/DerivedData/Build/Products/Release-iphoneos"
+  fi
 
-  if [ -d "${device_dir}/${SCHEME}.app" ]; then
-    printf '%s' "${device_dir}/${SCHEME}.app"
-  elif [ -d "${sim_dir}/${SCHEME}.app" ]; then
-    printf '%s' "${sim_dir}/${SCHEME}.app"
+  if [ -d "${dir}/${SCHEME}.app" ]; then
+    printf '%s' "${dir}/${SCHEME}.app"
   fi
 }
 
@@ -308,7 +344,7 @@ cmd_run() {
 run_on_device() {
   local device="$1" bundle="$2"
 
-  if ! build_app "generic/platform=iOS,id=${device}"; then
+  if ! build_app "generic/platform=iOS,id=${device}" device; then
     err "Build THẤT BẠI."
     err "Xem: tail -50 ${BUILD_LOG}"
     exit 1
@@ -317,7 +353,7 @@ run_on_device() {
 
   # Cài + chạy bằng devicectl (không cần Xcode GUI).
   local app_path
-  app_path="$(built_app_path)"
+  app_path="$(built_app_path device)"
   if [ -z "$app_path" ]; then
     err "Không tìm thấy ${SCHEME}.app sau khi build."
     exit 1
@@ -341,7 +377,7 @@ run_on_device() {
 run_on_simulator() {
   local simulator="$1" bundle="$2"
 
-  if ! build_app "platform=iOS Simulator,id=${simulator}"; then
+  if ! build_app "platform=iOS Simulator,id=${simulator}" simulator; then
     err "Build THẤT BẠI."
     err "Xem: tail -50 ${BUILD_LOG}"
     exit 1
@@ -353,7 +389,7 @@ run_on_simulator() {
   open -a Simulator >/dev/null 2>&1 || true
 
   local app_path
-  app_path="$(built_app_path)"
+  app_path="$(built_app_path simulator)"
   if [ -z "$app_path" ]; then
     err "Không tìm thấy ${SCHEME}.app sau khi build."
     exit 1
@@ -394,15 +430,15 @@ cmd_build() {
   simulator="$(detect_simulator_udid)"
 
   if [ -n "$device" ]; then
-    build_app "generic/platform=iOS,id=${device}" || {
+    build_app "generic/platform=iOS,id=${device}" device || {
       err "Build THẤT BẠI."; err "Xem: tail -50 ${BUILD_LOG}"; exit 1
     }
   elif [ -n "$simulator" ]; then
-    build_app "platform=iOS Simulator,id=${simulator}" || {
+    build_app "platform=iOS Simulator,id=${simulator}" simulator || {
       err "Build THẤT BẠI."; err "Xem: tail -50 ${BUILD_LOG}"; exit 1
     }
   else
-    build_app "generic/platform=iOS" || {
+    build_app "generic/platform=iOS" device || {
       err "Build THẤT BẠI."; err "Xem: tail -50 ${BUILD_LOG}"; exit 1
     }
   fi

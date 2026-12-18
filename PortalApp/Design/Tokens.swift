@@ -38,6 +38,8 @@ enum Tokens {
         static let selectedBadgeBg = SwiftUI.Color(hex: 0xDBEAFE)
         /// blue-800 — chữ của badge đang chọn
         static let selectedText = SwiftUI.Color(hex: 0x1E40AF)
+        /// blue-500 — viền ô đang chọn (focus ring của Portal)
+        static let selectedBorder = SwiftUI.Color(hex: 0x3B82F6)
     }
 
     // MARK: - Typography
