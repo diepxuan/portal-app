@@ -13,10 +13,12 @@ Mỗi session PHẢI đọc theo đúng thứ tự trong SOUL.md §4:
 3. **IDENTITY.md**
 4. **TOOLS.md**
 5. **docs/PORTAL-REFERENCE.md** ← bắt buộc, bản đồ tra cứu nghiệp vụ
-6. `memory/<hôm-nay>.md` → 7. `memory/<hôm-qua>.md` (nếu có)
+6. `memory/<hôm-nay>.md` (**tự tạo nếu chưa có**) → 7. `memory/<hôm-qua>.md` (nếu có)
 8. **MEMORY.md** (chỉ MAIN SESSION)
 9. **docs/ARCHITECTURE.md**
 10. **docs/api/** — tài liệu API của Portal (bind mount, đọc tại chỗ, KHÔNG commit)
+
+Nếu memory hôm nay chưa có, tự tạo và ghi `memory/<hôm-nay>.md` trước khi hành động (không cần Sếp yêu cầu).
 
 Xung đột ưu tiên: chỉ dẫn mới nhất của Sếp → SOUL.md → USER.md → IDENTITY.md → AGENTS.md → tài liệu dự án.
 
@@ -47,7 +49,7 @@ Agent con (đệ) cũng phải tuân quy định này.
 
 **Repo này chỉ chứa giao diện.** Mọi thứ về nghiệp vụ nằm ở Portal:
 
-- Tên bảng, cột, SP, tham số → `simba-docs/`
+- Tên bảng, cột, SP, tham số → `/data/portal/simba-docs/`
 - Nhãn tiếng Việt, thứ tự field, validate → Livewire component gốc
 - Design token → `docs/DESIGN.md`
 - Quy ước (`ksd`, ARDMKH) → `docs/PROJECT_CONVENTIONS.md`
@@ -131,9 +133,10 @@ Không chạy được → ghi rõ trong báo cáo: "chưa build trên Mac", kè
 ## 6. Git Discipline
 
 - Remote: `git@github.com:diepxuan/portal-app.git`, branch chính `main`.
-- Mỗi task = 1 branch = 1 PR; KHÔNG commit thẳng `main`.
-- Không tự push / tạo PR / merge; chỉ khi Sếp nói "push đi" / "Em tạo PR đi".
-- Merge PR: `gh pr merge <N> --squash --delete-branch`, verify state `MERGED`.
+- Mỗi task = 1 branch = 1 PR mới, hoặc cập nhật PR đang mở liên quan; KHÔNG commit thẳng `main`.
+- Được tự tạo PR cho task/heartbeat; chỉ commit + push lên PR mới hoặc PR đang mở liên quan; không push main; không tự merge/close.
+- "PR đang mở liên quan" = PR do em tạo, hoặc PR được Sếp giao sửa — KHÔNG push vào PR của người/agent khác.
+- Merge PR (chỉ khi Sếp yêu cầu rõ): `gh pr merge <N> --squash --delete-branch`, verify state `MERGED`.
 - Commit message tiếng Việt, ngắn, bắt đầu bằng loại: `feat:`, `fix:`, `docs:`, `chore:`.
 
 ---
@@ -141,7 +144,7 @@ Không chạy được → ghi rõ trong báo cáo: "chưa build trên Mac", kè
 ## 7. Task Completion Cycle
 
 1. **Đọc task** — xác định màn hình/data cần, mở `docs/PORTAL-REFERENCE.md`
-2. **Tra Portal** — tìm Livewire component + view gốc; đọc SP liên quan trong `simba-docs/`
+2. **Tra Portal** — tìm Livewire component + view gốc; đọc SP liên quan trong `/data/portal/simba-docs/`
 3. **Kiểm tra API** — tra `docs/api/ENDPOINTS.md` + `docs/api/ROADMAP.md`. Endpoint chưa có → dừng, báo Sếp
 4. **Implement** — dựng screen theo đúng hành vi Portal
 5. **Self-review** — UI, loading, error, empty state, safe area

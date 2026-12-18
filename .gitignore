@@ -37,3 +37,7 @@ docs/api/
 .fleet/
 .zed/
 *.swp
+
+# Memory của agent — ghi hằng ngày, KHÔNG commit vào repo
+# (cùng quy ước với repo Portal / SimbaSql / github-io: `.gitignore: memory/`)
+memory/

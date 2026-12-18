@@ -73,14 +73,15 @@ git checkout -b feat/<mo-ta-ngan>
 # ... code ...
 git add -A
 git commit -m "feat: mô tả ngắn"
-git push -u origin feat/<mo-ta-ngan>   # chỉ khi Sếp nói "push đi"
-gh pr create --fill                     # chỉ khi Sếp nói "tạo PR đi"
+git push -u origin feat/<mo-ta-ngan>
+gh pr create --fill
 ```
 
-Quy tắc:
-- 1 task = 1 branch = 1 PR
-- Không commit thẳng `main`
-- Không tự push / tạo PR / merge
+Quy tắc (đồng bộ với `AGENTS.md` §6):
+- 1 task = 1 branch = 1 PR mới, hoặc cập nhật PR đang mở liên quan
+- Không commit thẳng `main`; không push trực tiếp lên `main`
+- **Được tự tạo PR cho task/heartbeat** và tự push lên nhánh PR mới hoặc PR đang mở liên quan (PR do em tạo, hoặc PR được Sếp giao sửa)
+- **Không tự merge/close** — merge chỉ khi Sếp yêu cầu rõ
 - Merge: `gh pr merge <N> --squash --delete-branch` → verify `state == MERGED`
 
 ## 7. Commit message

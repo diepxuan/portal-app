@@ -31,19 +31,22 @@ File này ghi chú các chi tiết riêng của môi trường `portal-app`.
 - `npx expo lint` — lint
 - `npx expo-doctor` — chẩn đoán
 - `git status/log/diff/show`
-- Đọc `/data/portal/` và `simba-docs/` để tra nghiệp vụ (read-only)
+- Đọc `/data/portal/` và `/data/portal/simba-docs/` để tra nghiệp vụ (read-only)
 
 **Ghi local (chạy luôn):**
 
 - Sửa file trong `src/`, `docs/`
 - `npm install` / `npx expo install` — cài dependency vào `node_modules`
 - `git checkout -b`, `git add`, `git commit`
+- `git push` lên nhánh PR mới hoặc PR đang mở liên quan; `gh pr create/edit` cho PR mới/PR liên quan — được phép tự động theo `AGENTS.md` §6 (quy tắc Git)
 - `npx expo start` — dev server local
+
+Quy tắc tuyệt đối: không push trực tiếp lên `main`; commit + push chỉ lên nhánh PR mới hoặc PR đang mở liên quan.
 
 **Cần Sếp duyệt:**
 
-- `git push`, `gh pr create/edit`, `gh pr merge/close`
-- `git push origin main`, `git reset --hard`, `git clean -fd`, force push
+- `gh pr merge/close`
+- `git reset --hard`, `git clean -fd`, force push
 - Sửa `app.json` (name, scheme, icons, plugins)
 - `npx eas-cli@latest build` / `submit` / `update` — tốn quota, có thể publish ra ngoài
 - `npx expo prebuild` — sinh `ios/`/`android/`

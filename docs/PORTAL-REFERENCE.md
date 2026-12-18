@@ -13,7 +13,6 @@
 | Đường dẫn | Ghi chú |
 |---|---|
 | `/data/portal/` | Repo Portal (Laravel + Livewire + 14 package) |
-| `/root/.openclaw/workspace/projects/portal/` | **Cùng một thư mục** với `/data/portal` (đã kiểm chứng cùng inode) — dùng đường dẫn nào cũng được |
 | `/data/portal/simba-docs/` | Tài liệu SimbaERP .NET (43MB) — **mount readonly** từ repo `SimbaSql/docs` |
 | `/data/portal/diepxuan/laravel-catalog/` | Package chứa gần như toàn bộ màn hình nghiệp vụ |
 | `/data/portal/diepxuan/laravel-simba/` | 2.052 wrapper stored procedure + 443 SModel |
@@ -26,10 +25,10 @@
 
 | Cần biết gì | Đọc ở đâu |
 |---|---|
-| Tên bảng, tên cột, kiểu dữ liệu Simba | `simba-docs/data/` + `simba-docs/tables/` |
-| Tên stored procedure + tham số | `simba-docs/data/sysDAOInfo.md`, `simba-docs/procedures/<module>/procedures.md` |
+| Tên bảng, tên cột, kiểu dữ liệu Simba | `/data/portal/simba-docs/data/` + `/data/portal/simba-docs/tables/` |
+| Tên stored procedure + tham số | `/data/portal/simba-docs/data/sysDAOInfo.md`, `/data/portal/simba-docs/procedures/<module>/procedures.md` |
 | Stored procedure wrapper đang dùng thật | `diepxuan/laravel-simba/src/StoredProcedures/` |
-| Nhãn tiếng Việt của field | `simba-docs/decompiled/**/frm*.cs` (grep `lbl*.Text`) |
+| Nhãn tiếng Việt của field | `/data/portal/simba-docs/decompiled/**/frm*.cs` (grep `lbl*.Text`) |
 | Hành vi UI chuẩn (form, filter, bảng) | `diepxuan/laravel-catalog/src/Http/Livewire/**` + view tương ứng |
 | Route / URL của màn hình | `docs/ROUTES-NOT-CONNECTED.md`, `diepxuan/laravel-catalog/routes/web.php` |
 | Màn hình nào đã xong thật, màn nào còn shell | `docs/project/task-execution-coverage.md` |
@@ -139,6 +138,6 @@ KHÔNG commit sang repo app. Không được tự tạo API trong repo `portal-a
 
 ## 6. Khi Portal thiếu thông tin
 
-1. Tra thêm `simba-docs/` (nguồn sâu nhất là `decompiled/`).
+1. Tra thêm `/data/portal/simba-docs/` (nguồn sâu nhất là `decompiled/`).
 2. Nếu vẫn thiếu → **báo Sếp**, nêu rõ đã tra gì, thiếu gì.
 3. **Không** tự đoán rồi code — vì app sẽ hiển thị sai nghiệp vụ.
