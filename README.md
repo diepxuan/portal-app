@@ -22,24 +22,32 @@ không dùng Expo / React Native.
 ## Bắt đầu
 
 ```bash
-brew install xcodegen
-./dev.sh run        # build + cài + chạy (máy thật nếu cắm, không thì giả lập)
+./dev.sh            # watch: tự pull → build → cài → chạy, lặp lại
 ```
 
-`dev.sh` tự sinh `portalapp.xcodeproj` từ `project.yml` nếu chưa có.
+`./dev.sh` **không cần tham số** = watch. Tự sinh `portalapp.xcodeproj` từ
+`project.yml`, tự cài XcodeGen bằng Homebrew nếu thiếu (không cần làm tay).
+
+Mỗi lần có commit mới trên `main`: tự `git pull` → build → cài máy thật (nếu cắm)
+hoặc giả lập → mở app → ghi log vào `logs/`.
+
+Nếu `git pull` cập nhật chính `dev.sh` → script **tự chạy lại** với lời gọi gốc
+và nguyên môi trường (`LOG_PUSH_HOST`, `WATCH_BRANCH`...), không cần Ctrl-C.
+Mỗi lần tự chạy lại ghi vào `logs/restarts.log`.
 
 ## Lệnh thường dùng
 
 ```bash
-./dev.sh run        # build + cài + chạy
+./dev.sh            # watch (mặc định) — self-pull, build, cài, chạy
+./dev.sh run        # build + cài + chạy MỘT lần
 ./dev.sh build      # chỉ build
-./dev.sh watch      # watch GitHub → commit mới thì build lại
+./dev.sh start      # giống watch
 ./dev.sh status     # xem máy/giả lập đang có
 ./dev.sh logs       # theo dõi log lần chạy gần nhất
 ./dev.sh generate   # sinh lại portalapp.xcodeproj
 ```
 
-Biến môi trường: `IOS_DEVICE`, `IOS_SIMULATOR`, `LOG_PUSH_HOST` (xem `./dev.sh`).
+Biến môi trường: `IOS_DEVICE`, `IOS_SIMULATOR`, `LOG_PUSH_HOST`, `WATCH_BRANCH` (mặc định `main`) — xem `./dev.sh`.
 
 ## Cấu trúc
 
