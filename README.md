@@ -1,55 +1,79 @@
 # portal-app
 
-Ứng dụng di động cho hệ thống [Portal](https://github.com/diepxuan/portal) — xây bằng Expo (React Native),
-một codebase cho **iOS + Android + Web**.
+Ứng dụng iOS cho hệ thống [Portal](https://github.com/diepxuan/portal) — viết bằng **Swift + SwiftUI**,
+không dùng Expo / React Native.
 
 ## Trạng thái
 
 | Hạng mục | Trạng thái |
 |---|---|
-| Scaffold Expo SDK 58 | ✅ xong |
-| Typecheck / lint | ✅ pass |
-| Tài liệu dự án | ✅ xong |
-| API backend | 🔶 3 endpoint auth đã có (`auth/token`, `auth/revoke`, `me`); danh mục/báo cáo chưa có |
-| Build iOS | ⛔ chờ Apple Developer Program |
+| Chuyển sang SwiftUI | ✅ xong |
+| Đăng nhập + 2FA | ✅ xong |
+| Dashboard + ngăn kéo + cây menu | ✅ xong |
+| 11 màn danh mục | ✅ xong |
+| SQLite offline | ✅ xong |
+| Build Xcode | 🔶 chờ Sếp build trên Mac |
 
 ## Yêu cầu hệ thống
 
-- Node.js `^22.13 || ^24.3 || ^26 || >=27`
-- npm 10+
+- macOS + Xcode (đã cài iOS SDK)
+- [XcodeGen](https://github.com/yonaskolb/XcodeGen) — `brew install xcodegen`
 
 ## Bắt đầu
 
 ```bash
-npm install
-npx expo start          # mở web / Expo Go
-npx expo start --tunnel # test trên máy thật khác mạng
+./dev.sh            # watch: tự pull → build → cài → chạy, lặp lại
 ```
 
-Phím tắt trong terminal: `w` = web, `a` = Android, `i` = iOS (cần macOS).
+`./dev.sh` **không cần tham số** = watch. Tự sinh `portalapp.xcodeproj` từ
+`project.yml`, tự cài XcodeGen bằng Homebrew nếu thiếu (không cần làm tay).
+
+Mỗi lần có commit mới trên `main`: tự `git pull` → build → cài máy thật (nếu cắm)
+hoặc giả lập → mở app → ghi log vào `logs/`.
+
+Nếu `git pull` cập nhật chính `dev.sh` → script **tự chạy lại** với lời gọi gốc
+và nguyên môi trường (`LOG_PUSH_HOST`, `WATCH_BRANCH`...), không cần Ctrl-C.
+Mỗi lần tự chạy lại ghi vào `logs/restarts.log`.
 
 ## Lệnh thường dùng
 
 ```bash
-npx expo install <pkg>   # cài package — LUÔN dùng lệnh này
-npx tsc --noEmit         # typecheck
-npx expo lint            # lint
-npx expo-doctor          # chẩn đoán
-npx expo export --platform web   # build web
+./dev.sh            # watch (mặc định) — self-pull, build, cài, chạy
+./dev.sh run        # build + cài + chạy MỘT lần
+./dev.sh build      # chỉ build
+./dev.sh start      # giống watch
+./dev.sh status     # xem máy/giả lập đang có
+./dev.sh logs       # theo dõi log lần chạy gần nhất
+./dev.sh generate   # sinh lại portalapp.xcodeproj
 ```
+
+Biến môi trường: `IOS_DEVICE`, `IOS_SIMULATOR`, `LOG_PUSH_HOST`, `WATCH_BRANCH` (mặc định `main`) — xem `./dev.sh`.
 
 ## Cấu trúc
 
 ```
-src/
-├── app/          Expo Router routes (mỗi file = 1 screen)
-├── components/   UI component
-├── hooks/        custom hooks
-├── constants/    hằng số
-├── api/          HTTP client (sẽ thêm)
-└── tokens/       design token port từ Portal (sẽ thêm)
-docs/             tài liệu dự án
-assets/           icon, splash, image
+PortalApp/
+├── App.swift                    điểm vào + rẽ nhánh đăng nhập
+├── Core/
+│   ├── APIClient.swift          HTTP client (Bearer + header context)
+│   ├── Models.swift             kiểu dữ liệu theo API thật
+│   ├── SessionStore.swift       trạng thái đăng nhập
+│   ├── Keychain.swift           lưu token an toàn
+│   ├── Database.swift           SQLite (menu + danh mục)
+│   └── DatabaseStore.swift      kết nối DB theo công ty
+├── Design/
+│   ├── Tokens.swift             màu, cỡ chữ, spacing từ DESIGN.md
+│   └── Components.swift         PrimaryButton, TextField, BackButton
+└── Features/
+    ├── Login/                   đăng nhập
+    ├── TwoFactor/               2FA + ô nhập mã 6 số
+    ├── Home/                    dashboard + ngăn kéo
+    ├── Drawer/                  ngăn kéo + chọn công ty/năm
+    ├── Menu/                    cây menu (SQLite cache-first)
+    └── Dict/                    danh mục generic (11 danh mục)
+project.yml                      cấu hình project (XcodeGen)
+dev.sh                           build + chạy + log
+docs/                            tài liệu dự án
 ```
 
 ## Tài liệu quan trọng
@@ -61,7 +85,7 @@ assets/           icon, splash, image
 | `docs/ARCHITECTURE.md` | Kiến trúc app + API + quan hệ với Portal |
 | `docs/api/` | Tài liệu API của Portal — bind mount, đọc tại chỗ, KHÔNG commit |
 | `docs/API-STATUS.md` | **Trạng thái API** — 13 endpoint đã mở, màn nào làm được ngay |
-| `docs/UI-STYLE.md` | **Spec UI chuẩn** — app là chuẩn, web làm theo (kèm Tailwind) |
+| `docs/UI-STYLE.md` | **Spec UI chuẩn** — app là chuẩn, web làm theo |
 | `docs/DESIGN-TOKENS.md` | Đồng bộ giao diện với Portal |
 | `docs/WORKFLOW.md` | Git flow, verify, quy trình task |
 | `MEMORY.md` | Quyết định đã chốt, trạng thái, backlog |
@@ -74,17 +98,13 @@ quy tắc validate đều nằm ở repo Portal (`/data/portal/`) và `/data/por
 Trước khi dựng bất kỳ màn hình nào: đọc `docs/PORTAL-REFERENCE.md` → mở Livewire component gốc
 trong Portal → dựng theo đúng hành vi đó.
 
-## Build iOS / Android
+## Ký code
 
-Máy dev là Linux (không có Xcode) → build qua EAS Cloud:
+Dùng **free provisioning** (Apple ID thường, không cần Apple Developer Program):
 
-```bash
-npx eas-cli@latest login
-npx eas-cli@latest build --platform ios --profile development
-npx eas-cli@latest build --platform android --profile development
-```
-
-Cần: tài khoản Expo + (với iOS) Apple Developer Program.
+- App hết hạn sau **7 ngày**, phải build lại
+- Không chia sẻ được `.ipa`
+- Không dùng `associatedDomains` / Passwords autofill
 
 ## License
 

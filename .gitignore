@@ -1,70 +1,36 @@
-# Learn more https://docs.github.com/en/get-started/getting-started-with-git/ignoring-files
-
-# dependencies
-node_modules/
-
-# Expo
-.expo/
-dist/
-web-build/
-expo-env.d.ts
-
-# Native (Continuous Native Generation — không commit)
-/ios
-/android
-.kotlin/
-*.orig.*
-*.jks
-*.p8
-*.p12
-*.key
-*.mobileprovision
-
-# Metro
-.metro-health-check*
-
-# logs
-logs
-*.log
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-
-# docs/api/ là bind mount từ /data/portal/docs/api (cùng inode, kiểm chứng:
-# stat -c '%d:%i' cho cùng giá trị). Tài liệu thuộc repo Portal, KHÔNG commit
-# sang repo app — chỉ đọc tại chỗ để tra cứu.
-docs/api/
-
-# env
-.env
-.env.*
-# URL API production KHONG phai bi mat (nam trong bundle app) -> commit de EAS Build doc duoc
-!.env.development
-!.env.production
-!.env.example
-.env*.local
-
 # macOS
 .DS_Store
-*.pem
 
-# typescript
-*.tsbuildinfo
+# Xcode — project sinh từ project.yml (XcodeGen), KHÔNG commit
+*.xcodeproj/
+*.xcworkspace/
+xcuserdata/
+*.xcuserstate
 
-# bun / pnpm / yarn
-bun.lock
-.pnpm-store
-.pnp.*
+# Build output (dev.sh ghi vào build/)
+build/
+DerivedData/
+.build/
 
-# EAS local credentials (không bao giờ commit)
+# Log (dev.sh ghi vào logs/)
+logs/
+*.log
+
+# SwiftPM cache
+*.resolved
+.swiftpm/
+
+# Ký code (không bao giờ commit)
+*.p12
+*.p8
+*.mobileprovision
+*.key
+*.cer
 credentials.json
-/credentials/
 
-# OpenClaw workspace state
-.openclaw/workspace-state.json
-
-# Syncthing
-.stignore
+# docs/api/ là bind mount từ /data/portal/docs/api (cùng inode). Tài liệu
+# thuộc repo Portal, KHÔNG commit sang repo app — chỉ đọc tại chỗ.
+docs/api/
 
 # IDE
 .idea/

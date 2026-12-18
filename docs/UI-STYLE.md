@@ -4,8 +4,8 @@
 > `portal-app` (React Native) để agent web dựng sidebar/màn hình trên Portal
 > giống hệt khi nhìn trên mobile.
 >
-> Cập nhật: 2026-12-07 · Nguồn: `src/tokens/`, `src/app/menu.tsx`,
-> `src/app/company.tsx`, `src/app/year.tsx`, `src/components/`
+> Cập nhật: 2026-12-18 · Nguồn: `PortalApp/Design/Tokens.swift`,
+> `PortalApp/Features/**` — dự án đã chuyển sang Swift + SwiftUI.
 >
 > Base CSS framework của Portal: **Tailwind**. Mọi giá trị dưới đây đều map
 > 1-1 sang class Tailwind — cột "Tailwind" ghi class tương đương.
@@ -340,53 +340,31 @@ một card, chèn sau card này:
 
 **Quy tắc gốc: route app KHỚP `portal.route` của menu SimbaERP.**
 
-| Menu trả về | Route app | File |
+| Menu trả về | Màn hình | Config |
 |---|---|---|
-| `portal.route = "in.dict.indmvt"` | `/in/dict/indmvt` | `src/app/in/dict/indmvt.tsx` |
+| `portal.route = "in.dict.indmvt"` | `DictListView(config:)` | `dictConfigs` khoá `in.dict.indmvt` |
 | `portal.url = "/simba/in/dict/indmvt"` | (bỏ `/simba`) | |
 
 Nhờ vậy: **chạm một menu item là biết mở màn nào** — không map tay, không lệch
-tên. Menu có 495 màn / 12 module / 4 kind, đặt phẳng ở `src/app/` là không
-maintain được.
+tên. Menu có 495 màn / 12 module / 4 kind — nếu đặt phẳng từng file màn hình là
+không maintain được; UI dùng chung 1 màn generic + 1 danh sách config.
 
 ### Cấu trúc
 
 ```
-src/app/
-  in/dict/indmkho.tsx      ← 5 dòng, chỉ khai báo config
-  in/dict/indmvt.tsx
-  so/dict/ardmkh.tsx
-  gl/dict/gldmtk.tsx
-  ...  (11 danh mục)
-
-src/screens/DictListScreen.tsx   ← UI DÙNG CHUNG cho mọi danh mục
-src/api/dictConfigs.ts           ← 11 config: endpoint, field mã/tên, chi tiết
-src/storage/dictRepo.ts / .web.ts
-src/storage/dictStore.ts         ← trừu tượng 2 backend
-src/storage/dictSync.ts
+PortalApp/Features/Dict/
+  DictListView.swift     ← UI DÙNG CHUNG cho mọi danh mục
+  DictConfigs.swift      ← 11 config: endpoint, field mã/tên, chi tiết
+PortalApp/Core/Database.swift
+  dict_entry             ← MỘT bảng cho mọi danh mục
 ```
 
-**File route chỉ 5 dòng:**
+### Thêm danh mục mới = 1 bước
 
-```tsx
-import { DictListScreen } from '@/screens/DictListScreen';
-import { findDictConfig } from '@/api/dictConfigs';
+Thêm 1 object vào `dictConfigs` (`DictConfigs.swift`).
 
-const config = findDictConfig('in.dict.indmvt');
-
-export default function Screen() {
-  if (!config) return null;
-  return <DictListScreen config={config} />;
-}
-```
-
-### Thêm danh mục mới = 2 bước
-
-1. Thêm 1 object vào `DICT_CONFIGS` (`src/api/dictConfigs.ts`)
-2. Tạo file route `src/app/{module}/dict/{slug}.tsx` (copy 5 dòng trên)
-
-**Không sửa `DictListScreen`.** Danh sách trong ngăn kéo cũng tự dài ra vì sinh
-từ `DICT_CONFIGS`.
+**Không sửa `DictListView`.** Danh sách trong ngăn kéo tự dài ra vì sinh từ
+`dictConfigs`.
 
 ### Schema `dict_entry` — MỘT bảng cho mọi danh mục
 
@@ -1052,7 +1030,7 @@ nhau theo máy, xoay màn hình, và chế độ multitasking trên iPad.
 Lệnh rà toàn bộ:
 
 ```bash
-for f in $(find src/app -name "*.tsx"); do
+for f in $(find PortalApp -name "*.swift"); do
   echo "$f: $(grep -c 'SafeAreaView\|useSafeAreaInsets' "$f")"
 done
 ```
@@ -1168,9 +1146,7 @@ API dùng `MenuController::index()` → `MenuQuery::tree()`.
 ## Liên quan
 
 - `docs/DESIGN-TOKENS.md` — cách port token từ Portal `docs/DESIGN.md`
-- `src/tokens/colors.ts` — nguồn màu
-- `src/tokens/typography.ts` — nguồn cỡ chữ, spacing, radius
-- `src/app/menu.tsx` — màn hình menu (spec §4)
-- `src/app/company.tsx` — màn hình chọn đơn vị (spec §5)
-- `src/app/year.tsx` — màn hình chọn năm (spec §6)
-- `src/components/TextField.tsx`, `PrimaryButton.tsx` — component dùng chung (§7)
+- `PortalApp/Design/Tokens.swift` — màu, cỡ chữ, spacing, radius
+- `PortalApp/Features/Menu/MenuTreeView.swift` — màn hình menu (spec §4)
+- `PortalApp/Features/Drawer/DrawerView.swift` — chọn đơn vị/năm (spec §5, §6)
+- `PortalApp/Design/Components.swift` — component dùng chung (§7)

@@ -60,106 +60,58 @@ Chi tiết tra cứu: `docs/PORTAL-REFERENCE.md`.
 
 ---
 
-## 2. Expo — không tin trí nhớ
+## 2. Swift / SwiftUI — không tin trí nhớ
 
-Expo phát hành breaking change mỗi SDK. Trước khi dùng API lạ:
-
-1. Đọc version `expo` trong `package.json` (hiện `~58.1.0`)
-2. Tra `https://docs.expo.dev/versions/v58.0.0/`
-3. Index đầy đủ: `https://docs.expo.dev/llms.txt`
+Dự án đã chuyển hẳn sang **Swift + SwiftUI**, không dùng Expo / React Native.
 
 ### Lệnh chuẩn
 
 ```bash
-npx expo install <package>   # LUÔN dùng, không npm/yarn add — để resolve version đúng SDK
-npx expo start               # dev server
-npx expo start --tunnel      # khi cần test trên máy thật khác mạng
-npx expo-doctor              # chẩn đoán dependency/config
-npx expo install --fix       # sửa version lệch
-
-npm run check                # BẮT BUỘC trước khi báo xong — xem docs/TESTING.md
+xcodegen generate    # sinh portalapp.xcodeproj từ project.yml (cần brew install xcodegen)
+./dev.sh             # watch (mặc định): tự pull → build → cài → chạy, lặp lại
+./dev.sh run         # chạy MỘT lần
+./dev.sh build       # chỉ build
+./dev.sh status      # xem máy/giả lập đang có + log
+./dev.sh logs        # theo dõi log lần chạy gần nhất
 ```
 
-### `npm run check` — bắt buộc
+Trên máy dev Linux **không có Xcode** → không build được. Chỉ kiểm được:
 
-Gồm 5 bước, dừng ngay khi fail:
-
-| Bước | Kiểm gì |
-|---|---|
-| `check:types` | `tsc --noEmit` |
-| `check:lint` | `expo lint` |
-| `check:native` | Không `import` tĩnh thư viện native (lỗi app tắt ngay khi mở) |
-| `check:pairs` | Module storage có đủ cặp `.ts` + `.web.ts` |
-| `check:ios26` | `Stack` phải import từ `expo-router/js-stack` (native stack crash iOS 26) |
-
-**Tại sao có 3 bước riêng:** đều là lỗi làm app **tắt ngay khi mở** hoặc hỏng
-im lặng mà `tsc`/`lint` KHÔNG bắt được:
-
-| Ngày | Lỗi | Bước bắt |
-|---|---|---|
-| 2026-12-12 | `import * as SQLite` tĩnh | `check:native` |
-| 2026-12-12 | Quên `vatTuRepo.web.ts` | `check:pairs` |
-| 2026-12-13 | `Stack` từ `expo-router` trên iOS 26 | `check:ios26` |
-
-Chi tiết: `docs/TESTING.md`.
-
-### Luật import thư viện native
-
-Thư viện Expo gọi `requireNativeModule` ở **module scope** → ném lỗi ngay khi
-nạp file, chưa cần gọi hàm. Nếu file đó thuộc chuỗi khởi động thì app tắt ngay,
-không log JS.
-
-| Viết | |
-|---|---|
-| `import type { Foo } from 'expo-sqlite'` | ĐƯỢC |
-| `await import('expo-sqlite')` trong hàm + try/catch | ĐƯỢC |
-| `import * as SQLite from 'expo-sqlite'` | **SAI** |
-
-Thêm thư viện mới → đọc `node_modules/<pkg>/build/Expo*.js`:
-`requireNativeModule` = nguy hiểm, `requireOptionalNativeModule` = an toàn.
-
-### Luật Stack — iOS 26
-
-```tsx
-import { Stack } from 'expo-router/js-stack';   // ĐÚNG
-import { Stack } from 'expo-router';            // SAI — crash iOS 26
+```bash
+swiftc -typecheck <các file Core không dùng SwiftUI>   # kiểm logic
+swiftc -parse <các file SwiftUI>                       # kiểm cú pháp
 ```
-
-Native stack render `ScreenStackItem` → `RNSSafeAreaView` → deref `state` null
-→ SIGSEGV **trước khi React render** (app tắt, không log JS). Bug chưa vá ở
-`4.30.1`, `4.31.0`, `4.32.0-nightly`. Chi tiết: `docs/TESTING.md` §2b.
 
 ### Chạy thật — không được bỏ qua
 
-`npm run check` chỉ kiểm tĩnh. **Phải chạy thật ít nhất một nền tảng.**
-Lỗi 2026-12-12 chỉ lộ trên iPhone, web hoàn toàn bình thường.
+`swiftc -parse` chỉ kiểm cú pháp, **không** kiểm được giao diện, Keychain, SQLite
+thật. **Phải chạy trên Mac**: `./dev.sh` (hoặc `./dev.sh run` một lần).
 
-Không chạy được nền tảng nào → ghi rõ trong báo cáo: "chưa test trên iPhone",
-kèm danh sách đã kiểm. **Không viết "đã xong" khi chưa chạy thật.**
+Không chạy được → ghi rõ trong báo cáo: "chưa build trên Mac", kèm danh sách đã kiểm.
+**Không viết "đã xong" khi chưa chạy thật.**
 
 ---
 
-## 3. Routing
+## 3. Navigation
 
-- Dùng **Expo Router** — file-based.
-- Routes ở `src/app/`; mỗi file là 1 screen; `_layout.tsx` định nghĩa navigator.
-- Code không phải route (component, hook, util) để **ngoài** `src/app/`.
-- Import `Link`, `router`, `useLocalSearchParams` từ `expo-router`.
-- Docs: `https://docs.expo.dev/router/introduction.md`
+- Dùng **NavigationStack** của SwiftUI.
+- Ngăn kéo menu tự dựng (không dùng component thư viện) — xem `Features/Home/HomeView.swift`.
+- Màn hình danh mục mở bằng `navigationDestination(for: DictConfig.self)`.
+- Không có routing file-based nữa.
 
 ---
 
 ## 4. Build & native
 
-- `/ios` và `/android` **không commit** — sinh tự động (Continuous Native Generation).
-- Không sửa tay file native; cấu hình qua `app.json` + config plugins.
-- Thêm thư viện có native code → cần dev build (`expo run:ios|android` hoặc `eas build --profile development`), Expo Go không đủ.
-- Build iOS trên máy này **không được** (Linux, không Xcode) → phải dùng EAS Cloud:
-  ```bash
-  npx eas-cli@latest login
-  npx eas-cli@latest build --platform ios --profile development
-  ```
-- EAS cần: tài khoản Expo + Apple Developer Program (iOS). Không tự tạo/mua — báo Sếp.
+- Project sinh từ `project.yml` bằng XcodeGen — **KHÔNG commit** `portalapp.xcodeproj/`.
+- Tạo file Swift mới: đặt vào `PortalApp/` → XcodeGen tự gom vào target (chạy lại
+  `./dev.sh generate` hoặc `xcodegen generate`).
+- Thêm thư viện native: swift package (File → Add Package Dependencies) hoặc thêm vào
+  `project.yml`. Không dùng CocoaPods.
+- Build trên máy này (Linux) **không được** — phải nhờ Sếp chạy `./dev.sh` trên Mac.
+- Log build + log chạy ghi vào `logs/` — đọc tại chỗ, không cần Sếp gửi.
+- `dev.sh` tự chạy lại khi chính nó được cập nhật (ghi `logs/restarts.log`) — không cần Sếp Ctrl-C chạy lại.
+- Ký code: free provisioning (Apple ID thường, hết hạn 7 ngày). Không cần Apple Developer Program.
 
 ---
 
@@ -167,10 +119,11 @@ kèm danh sách đã kiểm. **Không viết "đã xong" khi chưa chạy thật
 
 | Ưu tiên | Vị trí | Ghi chú |
 |---|---|---|
-| Chính | `src/app/` | screens |
-| Chính | `src/components/`, `src/api/`, `src/tokens/` | UI, HTTP client, design token |
-| Hạn chế | `app.json` | cấu hình app — đổi phải báo Sếp |
-| Hạn chế | `package.json` | dependency — thêm qua `npx expo install` |
+| Chính | `PortalApp/Features/` | màn hình (Login, TwoFactor, Home, Drawer, Menu, Dict) |
+| Chính | `PortalApp/Core/` | APIClient, SessionStore, Database, Keychain |
+| Chính | `PortalApp/Design/` | Tokens.swift, Components.swift |
+| Hạn chế | `project.yml` | cấu hình project — đổi phải báo Sếp |
+| Hạn chế | `dev.sh` | script build — sửa phải giữ tương thích Sếp |
 | Tài liệu | `docs/`, `README.md`, `MEMORY.md` | cập nhật khi cơ chế đổi |
 
 **Cấm:** sửa bất kỳ file nào trong `/data/portal/` từ repo này. Việc backend là task riêng của agent Portal.
@@ -194,7 +147,7 @@ kèm danh sách đã kiểm. **Không viết "đã xong" khi chưa chạy thật
 3. **Kiểm tra API** — tra `docs/api/ENDPOINTS.md` + `docs/api/ROADMAP.md`. Endpoint chưa có → dừng, báo Sếp
 4. **Implement** — dựng screen theo đúng hành vi Portal
 5. **Self-review** — UI, loading, error, empty state, safe area
-6. **Verify** — `npm run check` (5 bước tĩnh) + **chạy thật** (`npx expo start --web`, `./dev.sh start`). Xem `docs/TESTING.md`
+6. **Verify** — `swiftc -parse` (cú pháp) + `swiftc -typecheck` phần Core + **nhờ Sếp chạy `./dev.sh`** trên Mac
 7. **Documentation** — cập nhật `MEMORY.md`/docs nếu cơ chế đổi
 8. **Báo cáo** — bằng chứng cụ thể (số dòng, kết quả typecheck, ảnh chụp, nền tảng đã chạy)
 
@@ -202,9 +155,8 @@ kèm danh sách đã kiểm. **Không viết "đã xong" khi chưa chạy thật
 
 - Thiếu dữ kiện → đọc source trước; vẫn thiếu thì hỏi Sếp
 - Gặp lỗi → dừng, phân tích gốc, không vá mù
-- **Không báo xong khi chưa chạy thật** và chưa `npm run check`
-- Không import tĩnh thư viện native — xem §2 "Luật import thư viện native"
-- Test một nền tảng KHÔNG đủ — ghi rõ nền tảng nào chưa kiểm
+- **Không báo xong khi chưa kiểm cú pháp** và chưa chạy trên Mac
+- Không chạy được trên Mac → ghi rõ là chưa build, kèm những gì đã kiểm
 - Không tự tạo API, không tự sửa Portal
 - Không đoán tên field/label — phải trích dẫn nguồn trong báo cáo
 
