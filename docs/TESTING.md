@@ -66,6 +66,15 @@ Log nằm trong thư mục project → agent đọc được, không cần Sếp
 **Giới hạn:** CI không ký code (không có chứng chỉ/Apple ID). CI xanh KHÔNG bảo
 đảm cài được lên iPhone thật — cái đó vẫn cần `./dev.sh` trên Mac của Sếp.
 
+## 2c. Đọc log build máy thật
+
+| Dòng trong log | Nghĩa | Xử lý |
+|---|---|---|
+| `No profiles for 'com.diepxuan.portalapp' were found ... pass -allowProvisioningUpdates` | Thiếu cờ tạo profile, hoặc Apple ID chưa đăng nhập trong Xcode → Accounts | `dev.sh` đã truyền `-allowProvisioningUpdates -allowProvisioningDeviceRegistration`; còn lỗi thì đăng nhập Apple ID trong Xcode → Settings → Accounts |
+| `Device <DVTiPhonePlaceholder ... Any iOS Device> is missing operatingSystemVersion` | Destination còn dạng `generic/platform=iOS,id=<UDID>` — `generic/` bỏ qua UDID | phải dùng `platform=iOS,id=<UDID>` (dev.sh đã sửa) |
+| `Không đọc được Development Team` | Không tìm thấy team ở `IOS_TEAM_ID`, pbxproj, chứng chỉ | đặt `IOS_TEAM_ID=<team>` |
+| `iPhone đã ghép nhưng chưa kết nối (State unavailable)` | Máy đã ghép nhưng chưa cắm cáp | cắm cáp, hoặc để chạy giả lập |
+
 ## 3. Checklist runtime
 
 | # | Kiểm |

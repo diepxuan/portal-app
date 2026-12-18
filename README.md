@@ -40,6 +40,11 @@ thất bại vì thiếu Development Team.
 `dev.sh` đọc Development Team theo thứ tự: `IOS_TEAM_ID` → `project.pbxproj` →
 chứng chỉ ký đang có trên máy. Nếu vẫn không có → báo lỗi và ghi vào log.
 
+Build máy thật truyền `-allowProvisioningUpdates -allowProvisioningDeviceRegistration`
+để xcodebuild tự tạo/cập nhật profile, App ID và đăng ký UDID với team (cần Apple
+ID đã đăng nhập trong Xcode → Accounts). Thiếu hai cờ này thì build dừng ở
+`No profiles for 'com.diepxuan.portalapp' were found ... pass -allowProvisioningUpdates`.
+
 Nếu `git pull` cập nhật chính `dev.sh` → script **tự chạy lại** với lời gọi gốc
 và nguyên môi trường (`LOG_PUSH_HOST`, `WATCH_BRANCH`...), không cần Ctrl-C.
 Mỗi lần tự chạy lại ghi vào `logs/restarts.log`.
