@@ -135,6 +135,7 @@ Không chạy được → ghi rõ trong báo cáo: "chưa build trên Mac", kè
 - Remote: `git@github.com:diepxuan/portal-app.git`, branch chính `main`.
 - Mỗi task = 1 branch = 1 PR mới, hoặc cập nhật PR đang mở liên quan; KHÔNG commit thẳng `main`.
 - Được tự tạo PR cho task/heartbeat; chỉ commit + push lên PR mới hoặc PR đang mở liên quan; không push main; không tự merge/close.
+- "PR đang mở liên quan" = PR do em tạo, hoặc PR được Sếp giao sửa — KHÔNG push vào PR của người/agent khác.
 - Merge PR (chỉ khi Sếp yêu cầu rõ): `gh pr merge <N> --squash --delete-branch`, verify state `MERGED`.
 - Commit message tiếng Việt, ngắn, bắt đầu bằng loại: `feat:`, `fix:`, `docs:`, `chore:`.
 

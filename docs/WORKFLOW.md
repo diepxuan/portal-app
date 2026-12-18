@@ -80,7 +80,7 @@ gh pr create --fill
 Quy tắc (đồng bộ với `AGENTS.md` §6):
 - 1 task = 1 branch = 1 PR mới, hoặc cập nhật PR đang mở liên quan
 - Không commit thẳng `main`; không push trực tiếp lên `main`
-- **Được tự tạo PR cho task/heartbeat** và tự push lên nhánh PR mới hoặc PR đang mở liên quan
+- **Được tự tạo PR cho task/heartbeat** và tự push lên nhánh PR mới hoặc PR đang mở liên quan (PR do em tạo, hoặc PR được Sếp giao sửa)
 - **Không tự merge/close** — merge chỉ khi Sếp yêu cầu rõ
 - Merge: `gh pr merge <N> --squash --delete-branch` → verify `state == MERGED`
 
