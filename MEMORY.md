@@ -53,6 +53,17 @@ máy thật. Hai nguyên nhân, đều đã sửa:
 **Lỗi thứ ba đã sửa:** thông báo lỗi do script tự phát hiện chỉ ra stderr, không
 vào log → log `logs/build-*.log` rỗng 0 byte. Giờ `err()` ghi cả vào `$BUILD_LOG`.
 
+**Sau PR #45 (log đã có nội dung — 2.980 byte thay vì 0 byte):** hai lỗi mới lộ ra,
+đều đã sửa:
+
+| Dòng log | Nghĩa | Sửa |
+|---|---|---|
+| `No profiles for 'com.diepxuan.portalapp' were found ... pass -allowProvisioningUpdates` | Team đã đọc được (`RM6GMM2MQA`), nhưng xcodebuild không được phép tạo profile | thêm `-allowProvisioningUpdates -allowProvisioningDeviceRegistration` vào lệnh build máy thật |
+| `Device <DVTiPhonePlaceholder ... Any iOS Device> is missing operatingSystemVersion` | destination `generic/platform=iOS,id=<UDID>` bị Xcode bỏ qua `id` (generic = "Any iOS Device") | đổi thành `platform=iOS,id=<UDID>` — bỏ `generic/` khi có `id` |
+
+Team ID của Sếp: `RM6GMM2MQA` (đọc từ pbxproj — tức là phần `detect_team_id` đã
+chạy đúng).
+
 **CI:** `.github/workflows/ios-build.yml` (runner `macos-15`) — sinh project,
 build giả lập, build thiết bị không ký, tải log về artifact. Repo public nên
 phút runner macOS miễn phí; Actions đang bật nhưng là "selected actions" (chỉ

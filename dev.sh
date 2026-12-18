@@ -360,7 +360,7 @@ wait_unlock_and_launch() {
 # ─── Build ───────────────────────────────────────────────────────────────────
 
 # Build app.
-#   $1 = destination (`generic/platform=iOS,id=<UDID>` hoặc `platform=iOS Simulator,id=<UDID>`)
+#   $1 = destination (`platform=iOS,id=<UDID>` hoặc `platform=iOS Simulator,id=<UDID>`)
 #   $2 = `device` | `simulator`
 #
 # KÝ CODE: giả lập TẮT (không cần), máy thật PHẢI BẬT — thiếu ký thì
@@ -380,11 +380,26 @@ build_app() {
       err "hoặc đặt IOS_TEAM_ID=XXXXXXXXXX ./dev.sh"
       return 1
     fi
-    signing=(DEVELOPMENT_TEAM="$team" CODE_SIGN_STYLE=Automatic)
+    # `-allowProvisioningUpdates`: cho phép xcodebuild tự tạo/cập nhật
+    # profile, App ID, chứng chỉ với Apple (cần Apple ID đã đăng nhập trong
+    # Xcode → Accounts). THIẾU cờ này thì build máy thật dừng ở
+    # "No profiles for '...' were found ... Automatic signing is disabled and
+    # unable to generate a profile. To enable automatic signing, pass
+    # -allowProvisioningUpdates to xcodebuild."
+    #
+    # `-allowProvisioningDeviceRegistration`: tự đăng ký UDID máy thật với
+    # team nếu chưa có (free provisioning giới hạn 3 máy — vẫn đủ dùng).
+    signing=(DEVELOPMENT_TEAM="$team" CODE_SIGN_STYLE=Automatic
+      -allowProvisioningUpdates -allowProvisioningDeviceRegistration)
   else
     signing=(CODE_SIGNING_ALLOWED=NO)
   fi
 
+  # Destination máy thật PHẢI là `platform=iOS,id=<UDID>` — KHÔNG ghép
+  # `generic/` với `id`: generic = "Any iOS Device", Xcode bỏ qua `id` và
+  # log ra cảnh báo `Device <DVTiPhonePlaceholder ... Any iOS Device> is
+  # missing operatingSystemVersion`. Hệ quả: máy không được đăng ký UDID
+  # nên bước tạo provisioning profile không biết máy nào.
   log "xcodebuild destination: ${destination} (${kind})"
 
   # KHÔNG `-quiet`: cần log đầy đủ để đọc khi lỗi.
@@ -477,7 +492,7 @@ cmd_run() {
 run_on_device() {
   local device="$1" bundle="$2"
 
-  if ! build_app "generic/platform=iOS,id=${device}" device; then
+  if ! build_app "platform=iOS,id=${device}" device; then
     err "Build THẤT BẠI."
     err "Xem: tail -50 ${BUILD_LOG}"
     return 1
@@ -572,7 +587,7 @@ cmd_build() {
   simulator="$(detect_simulator_udid)"
 
   if [ -n "$device" ]; then
-    build_app "generic/platform=iOS,id=${device}" device || {
+    build_app "platform=iOS,id=${device}" device || {
       err "Build THẤT BẠI."; err "Xem: tail -50 ${BUILD_LOG}"; exit 1
     }
   elif [ -n "$simulator" ]; then
