@@ -66,7 +66,8 @@ Dự án đã chuyển hẳn sang **Swift + SwiftUI**, không dùng Expo / React
 
 ```bash
 xcodegen generate    # sinh portalapp.xcodeproj từ project.yml (cần brew install xcodegen)
-./dev.sh run         # build + cài + chạy (máy thật nếu cắm, không thì giả lập)
+./dev.sh             # watch (mặc định): tự pull → build → cài → chạy, lặp lại
+./dev.sh run         # chạy MỘT lần
 ./dev.sh build       # chỉ build
 ./dev.sh status      # xem máy/giả lập đang có + log
 ./dev.sh logs        # theo dõi log lần chạy gần nhất
@@ -82,7 +83,7 @@ swiftc -parse <các file SwiftUI>                       # kiểm cú pháp
 ### Chạy thật — không được bỏ qua
 
 `swiftc -parse` chỉ kiểm cú pháp, **không** kiểm được giao diện, Keychain, SQLite
-thật. **Phải chạy trên Mac**: `./dev.sh run`.
+thật. **Phải chạy trên Mac**: `./dev.sh` (hoặc `./dev.sh run` một lần).
 
 Không chạy được → ghi rõ trong báo cáo: "chưa build trên Mac", kèm danh sách đã kiểm.
 **Không viết "đã xong" khi chưa chạy thật.**
@@ -143,7 +144,7 @@ Không chạy được → ghi rõ trong báo cáo: "chưa build trên Mac", kè
 3. **Kiểm tra API** — tra `docs/api/ENDPOINTS.md` + `docs/api/ROADMAP.md`. Endpoint chưa có → dừng, báo Sếp
 4. **Implement** — dựng screen theo đúng hành vi Portal
 5. **Self-review** — UI, loading, error, empty state, safe area
-6. **Verify** — `swiftc -parse` (cú pháp) + `swiftc -typecheck` phần Core + **nhờ Sếp chạy `./dev.sh run`** trên Mac
+6. **Verify** — `swiftc -parse` (cú pháp) + `swiftc -typecheck` phần Core + **nhờ Sếp chạy `./dev.sh`** trên Mac
 7. **Documentation** — cập nhật `MEMORY.md`/docs nếu cơ chế đổi
 8. **Báo cáo** — bằng chứng cụ thể (số dòng, kết quả typecheck, ảnh chụp, nền tảng đã chạy)
 

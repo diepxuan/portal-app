@@ -2,9 +2,12 @@
 #
 # dev.sh — build + chạy app iOS (SwiftUI, KHÔNG Expo).
 #
-#   ./dev.sh run       build + cài + chạy (máy thật nếu đang cắm, không thì giả lập)
+#   ./dev.sh           WATCH (mặc định, không cần tham số):
+#                        theo dõi GitHub → pull → build → cài → chạy → ghi log
+#   ./dev.sh run       build + cài + chạy MỘT lần (máy thật nếu đang cắm,
+#                      không thì giả lập)
 #   ./dev.sh build     chỉ build, không cài
-#   ./dev.sh watch     watch GitHub → có commit mới thì build + chạy lại
+#   ./dev.sh start     giống watch
 #   ./dev.sh status    xem máy/giả lập đang có + trạng thái log
 #   ./dev.sh logs      theo dõi log của lần build gần nhất
 #   ./dev.sh generate  sinh lại portalapp.xcodeproj từ project.yml
@@ -18,9 +21,13 @@
 #   runtime-<thời-gian>.log  log của app khi chạy trên giả lập
 #   latest.log               bản mới nhất, tiện `tail -f`
 #
-# Ép log sang máy khác để đọc từ xa (tuỳ chọn):
-#   LOG_PUSH_HOST=root@10.0.0.122 ./dev.sh run
-#   Mất mạng thì bỏ qua, KHÔNG chặn build.
+# Log sang máy khác để Bột đọc từ xa:
+#   LOG_PUSH_HOST=root@openclaw ./dev.sh
+#   Đẩy CẢ khi build lỗi (lỗi mới là lúc cần log nhất). Mất mạng: bỏ qua,
+#   KHÔNG chặn build, KHÔNG làm chết watch.
+#
+# Watch: build/lỗi KHÔNG làm chết vòng lặp — chỉ báo rồi chờ commit kế tiếp.
+# Ngoại lệ: `git pull` thất bại (file local chưa commit) → bỏ qua commit đó.
 #
 set -euo pipefail
 
@@ -50,8 +57,12 @@ LOG_PUSH_HOST="${LOG_PUSH_HOST:-}"
 
 # ─── Màu / tiện ích in ───────────────────────────────────────────────────────
 
+# $'...' (ANSI-C quoting): phải là ký tự escape THẬT, vì các hàm in dùng
+# printf '%s' — printf chỉ hiểu \033 khi nằm trong chuỗi của định dạng,
+# không hiểu trong tham số %s. Thiếu $'' thì màn hình in ra chữ "\033[31m".
 if [ -t 1 ]; then
-  C_OK='\033[32m'; C_WARN='\033[33m'; C_ERR='\033[31m'; C_DIM='\033[2m'; C_END='\033[0m'
+  C_OK=$'\033[32m'; C_WARN=$'\033[33m'; C_ERR=$'\033[31m'
+  C_DIM=$'\033[2m'; C_END=$'\033[0m'
 else
   C_OK=''; C_WARN=''; C_ERR=''; C_DIM=''; C_END=''
 fi
@@ -106,9 +117,18 @@ push_logs() {
   [ -z "$LOG_PUSH_HOST" ] && return 0
   [ -z "$BUILD_LOG" ] && return 0
 
-  if scp -q -o ConnectTimeout=8 -o BatchMode=yes "$BUILD_LOG" \
+  local ssh_opts=(-o ConnectTimeout=8 -o BatchMode=yes)
+
+  # Tạo thư mục đích nếu chưa có (1 lần, lỗi thì bỏ qua).
+  ssh "${ssh_opts[@]}" "$LOG_PUSH_HOST" \
+    "mkdir -p /data/portal-app/logs" >/dev/null 2>&1 || true
+
+  local -a files=("$BUILD_LOG")
+  [ -n "$RUNTIME_LOG" ] && [ -f "$RUNTIME_LOG" ] && files+=("$RUNTIME_LOG")
+
+  if scp -q "${ssh_opts[@]}" "${files[@]}" \
     "${LOG_PUSH_HOST}:/data/portal-app/logs/" 2>/dev/null; then
-    dim "Đã đẩy log sang ${LOG_PUSH_HOST}"
+    dim "Đã đẩy log sang ${LOG_PUSH_HOST} (${#files[@]} file)"
   else
     warn "Không đẩy được log sang ${LOG_PUSH_HOST} (bỏ qua)."
   fi
@@ -125,13 +145,27 @@ ensure_project() {
   fi
 
   if ! command -v xcodegen >/dev/null 2>&1; then
-    err "Cần XcodeGen để sinh project từ project.yml."
-    err "Cài: brew install xcodegen"
-    exit 1
+    # Sếp chỉ cần chạy ./dev.sh — không bắt cài tay.
+    if command -v brew >/dev/null 2>&1; then
+      info "Chưa có XcodeGen — đang cài bằng Homebrew (một lần, hơi lâu)..."
+      if ! brew install xcodegen; then
+        err "Cài XcodeGen THẤT BẠI."
+        err "Cài tay: brew install xcodegen"
+        return 1
+      fi
+      ok "Đã cài XcodeGen."
+    else
+      err "Cần XcodeGen để sinh project từ project.yml, nhưng máy không có brew."
+      err "Cài Homebrew: https://brew.sh — rồi chạy lại ./dev.sh"
+      return 1
+    fi
   fi
 
   info "Sinh project từ project.yml..."
-  xcodegen generate >/dev/null
+  if ! xcodegen generate >/dev/null; then
+    err "xcodegen generate THẤT BẠI — xem thông báo phía trên."
+    return 1
+  fi
   ok "Đã sinh portalapp.xcodeproj"
 }
 
@@ -139,7 +173,7 @@ ensure_project() {
 app_bundle_id() {
   if [ -f "${PROJECT_DIR}/project.yml" ]; then
     grep -E 'PRODUCT_BUNDLE_IDENTIFIER:' "${PROJECT_DIR}/project.yml" \
-      | head -1 | sed -E 's/.*PRODUCT_BUNDLE_IDENTIFIER:[[:space:]]*//' | tr -d '"'
+      | head -1 | sed -E 's/.*PRODUCT_BUNDLE_IDENTIFIER:[[:space:]]*//' | tr -d '"' || true
   fi
 }
 
@@ -149,8 +183,9 @@ detect_team_id() {
   [ -f "$pbx" ] || return 0
 
   # `DEVELOPMENT_TEAM = ABCDE12345;` — lấy giá trị khác rỗng đầu tiên.
+  # Chưa chọn team là bình thường → không được để grep fail giết script.
   grep -oE 'DEVELOPMENT_TEAM = [A-Z0-9]+' "$pbx" 2>/dev/null \
-    | head -1 | awk '{print $3}'
+    | head -1 | awk '{print $3}' || true
 }
 
 # ─── Thiết bị ────────────────────────────────────────────────────────────────
@@ -165,10 +200,12 @@ detect_iphone_udid() {
   fi
 
   # `devicectl` chỉ liệt kê máy THẬT — khác `xctrace` (liệt kê cả giả lập).
+  # `|| true`: không có máy thì grep trả 1; script đặt `set -e` nên chuỗi thất
+  # bại sẽ GIẾT watch. Không tìm thấy máy là trạng thái bình thường, rỗng.
   xcrun devicectl list devices 2>/dev/null \
     | grep -iE 'iphone|ipad' \
     | grep -oE '[0-9A-F]{8}-[0-9A-F]{16}' \
-    | head -1
+    | head -1 || true
 }
 
 # UDID của giả lập đang bật, hoặc giả lập iPhone tốt nhất (rỗng nếu không có).
@@ -184,7 +221,7 @@ detect_simulator_udid() {
   booted="$(xcrun simctl list devices booted 2>/dev/null \
     | grep -i iphone \
     | grep -oE '[0-9A-F]{8}-[0-9A-F]{16}' \
-    | head -1)"
+    | head -1 || true)"
 
   if [ -n "$booted" ]; then
     printf '%s' "$booted"
@@ -195,7 +232,7 @@ detect_simulator_udid() {
   xcrun simctl list devices available 2>/dev/null \
     | grep -iE 'iphone' \
     | grep -oE '[0-9A-F]{8}-[0-9A-F]{16}' \
-    | head -1
+    | head -1 || true
 }
 
 # Mở app trên iPhone đã cài. Trả 0 nếu mở được (máy không khoá).
@@ -262,7 +299,7 @@ build_app() {
     if [ -z "$team" ]; then
       err "Không đọc được Development Team — cài lên máy thật CẦN ký code."
       err "Mở Xcode → Signing & Capabilities → chọn Team, hoặc đặt IOS_TEAM_ID."
-      exit 1
+      return 1
     fi
     signing=(DEVELOPMENT_TEAM="$team" CODE_SIGN_STYLE=Automatic)
   else
@@ -313,7 +350,10 @@ built_app_path() {
 cmd_run() {
   require_macos
   require_xcode
-  ensure_project
+  if ! ensure_project; then
+    err "Không sinh được project → không build được."
+    return 1
+  fi
   start_log
 
   local bundle device simulator
@@ -322,23 +362,30 @@ cmd_run() {
   device="$(detect_iphone_udid)"
   simulator="$(detect_simulator_udid)"
 
+  local status=0
   if [ -n "$device" ]; then
     info "Thiết bị: iPhone thật (${device})"
-    run_on_device "$device" "$bundle"
+    run_on_device "$device" "$bundle" || status=1
   elif [ -n "$simulator" ]; then
     info "Thiết bị: giả lập (${simulator})"
-    run_on_simulator "$simulator" "$bundle"
+    run_on_simulator "$simulator" "$bundle" || status=1
   else
     err "Không có iPhone thật và không có giả lập nào."
     err "Bật Xcode → Settings → Components → tải iOS Simulator runtime."
-    exit 1
+    # Không `exit`: watch phải sống tiếp (có thể Sếp vừa cắm máy / chưa tải
+    # xong giả lập). `run` một lần vẫn nhận mã lỗi 1.
+    return 1
   fi
 
   echo
   dim "Log build : ${BUILD_LOG}"
   [ -n "$RUNTIME_LOG" ] && dim "Log chạy  : ${RUNTIME_LOG}"
   dim "Xem log   : ./dev.sh logs"
+
+  # Đẩy log NGAY CẢ KHI BUILD LỖI — lỗi mới là lúc cần đọc log nhất.
   push_logs
+
+  return "$status"
 }
 
 run_on_device() {
@@ -347,7 +394,7 @@ run_on_device() {
   if ! build_app "generic/platform=iOS,id=${device}" device; then
     err "Build THẤT BẠI."
     err "Xem: tail -50 ${BUILD_LOG}"
-    exit 1
+    return 1
   fi
   ok "Build xong."
 
@@ -356,22 +403,28 @@ run_on_device() {
   app_path="$(built_app_path device)"
   if [ -z "$app_path" ]; then
     err "Không tìm thấy ${SCHEME}.app sau khi build."
-    exit 1
+    return 1
   fi
 
   if ! xcrun devicectl device install app --device "$device" "$app_path" \
       >>"$BUILD_LOG" 2>&1; then
     err "Cài app lên iPhone THẤT BẠI — xem log."
-    exit 1
+    return 1
   fi
   ok "Đã cài app."
 
   if launch_app_on_device "$device" "$bundle"; then
     ok "Đã mở app."
-  else
-    # Máy khoá / chưa tin cậy developer → chờ Sếp mở khoá rồi thử lại.
-    wait_unlock_and_launch "$device" "$bundle"
+    return 0
   fi
+
+  # Máy khoá / chưa tin cậy developer → chờ Sếp mở khoá rồi thử lại.
+  # Chờ hết giờ KHÔNG phải lỗi build: app đã cài xong. Vẫn trả 0 để watch
+  # không báo nhầm "Build THẤT BẠI".
+  if ! wait_unlock_and_launch "$device" "$bundle"; then
+    warn "App đã cài nhưng chưa mở được — Sếp mở tay trên máy."
+  fi
+  return 0
 }
 
 run_on_simulator() {
@@ -380,7 +433,7 @@ run_on_simulator() {
   if ! build_app "platform=iOS Simulator,id=${simulator}" simulator; then
     err "Build THẤT BẠI."
     err "Xem: tail -50 ${BUILD_LOG}"
-    exit 1
+    return 1
   fi
   ok "Build xong."
 
@@ -392,12 +445,12 @@ run_on_simulator() {
   app_path="$(built_app_path simulator)"
   if [ -z "$app_path" ]; then
     err "Không tìm thấy ${SCHEME}.app sau khi build."
-    exit 1
+    return 1
   fi
 
   xcrun simctl install "$simulator" "$app_path" >>"$BUILD_LOG" 2>&1 || {
     err "Cài app lên giả lập THẤT BẠI — xem log."
-    exit 1
+    return 1
   }
   ok "Đã cài app."
 
@@ -422,7 +475,10 @@ run_on_simulator() {
 cmd_build() {
   require_macos
   require_xcode
-  ensure_project
+  if ! ensure_project; then
+    err "Không sinh được project → không build được."
+    exit 1
+  fi
   start_log
 
   local device simulator
@@ -502,8 +558,10 @@ cmd_logs() {
 
 # ─── Watch GitHub ────────────────────────────────────────────────────────────
 
+# Mất mạng → `git ls-remote` fail. Phải `|| true`: nếu không, `set -e` +
+# `pipefail` sẽ GIẾT vòng watch chỉ vì rớt mạng tạm thời. Rỗng = chưa đọc được.
 remote_head() {
-  git ls-remote origin "refs/heads/${WATCH_BRANCH}" 2>/dev/null | cut -f1
+  git ls-remote origin "refs/heads/${WATCH_BRANCH}" 2>/dev/null | cut -f1 || true
 }
 
 cmd_watch() {
@@ -519,8 +577,9 @@ cmd_watch() {
   last_remote="$(remote_head)"
 
   if [ -z "$last_remote" ]; then
-    err "Không đọc được commit trên GitHub (origin/${WATCH_BRANCH})."
-    exit 1
+    # Mất mạng / chưa fetch được lúc mới chạy: KHÔNG thoát — vẫn vào vòng
+    # lặp, có mạng lại thì tự bắt nhịp.
+    warn "Chưa đọc được commit trên GitHub (origin/${WATCH_BRANCH}) — sẽ thử lại."
   fi
 
   info "Theo dõi GitHub: origin/${WATCH_BRANCH} (mỗi ${WATCH_INTERVAL}s)"
@@ -528,7 +587,10 @@ cmd_watch() {
   echo
 
   # Build lần đầu TRƯỚC khi vào watch (để chắc chắn app đã cài).
-  cmd_run
+  # Lỗi KHÔNG làm chết watch — chỉ báo rồi chờ commit tiếp.
+  if ! cmd_run; then
+    warn "Lần build đầu THẤT BẠI — vẫn tiếp tục watch. Xem log: ${BUILD_LOG}"
+  fi
 
   echo
   info "Đang chờ commit mới trên GitHub (Ctrl-C để dừng)..."
@@ -546,15 +608,32 @@ cmd_watch() {
 
     echo
     ok "GitHub có commit mới: ${current_remote:0:8} — $(date '+%H:%M:%S')"
-    git pull --ff-only origin "$WATCH_BRANCH" >/dev/null 2>&1 || \
-      git pull origin "$WATCH_BRANCH" >/dev/null 2>&1 || true
+
+    # Pull lỗi (file local sửa tay, đang ở branch khác...) → DỪNG lần này,
+    # KHÔNG build code cũ rồi báo như vừa cập nhật.
+    if ! git pull --ff-only origin "$WATCH_BRANCH" >/dev/null 2>&1; then
+      err "git pull origin/${WATCH_BRANCH} THẤT BẠI — không cập nhật được."
+      err "Có thay đổi local chưa commit? Xem: git status"
+      err "Bỏ qua commit này, chờ commit kế tiếp."
+      continue
+    fi
 
     STAMP="$(date '+%Y%m%d-%H%M%S')"
-    cmd_run
+    RUNTIME_LOG=""
+    if ! cmd_run; then
+      warn "Build THẤT BẠI — vẫn tiếp tục watch commit kế tiếp."
+      warn "Log: ${BUILD_LOG}"
+    fi
   done
 }
 
 # ─── Điều hướng ──────────────────────────────────────────────────────────────
+
+# KHÔNG tham số → watch (Sếp chỉ cần chạy `./dev.sh`).
+DEFAULT_CMD="watch"
+if [ $# -eq 0 ]; then
+  set -- "$DEFAULT_CMD"
+fi
 
 case "${1:-}" in
   start)    shift; cmd_watch "$@" ;;
@@ -568,9 +647,10 @@ case "${1:-}" in
     cat <<EOF
 dev.sh — build + chạy app iOS (SwiftUI)
 
-  ./dev.sh run        build + cài + chạy (máy thật nếu cắm, không thì giả lập)
+  ./dev.sh            watch (MẶC ĐỊNH): tự pull → build → cài → chạy, lặp lại
+  ./dev.sh run        build + cài + chạy MỘT lần
   ./dev.sh build      chỉ build, không cài
-  ./dev.sh watch      watch GitHub → commit mới thì build + chạy lại
+  ./dev.sh start      giống watch
   ./dev.sh status     xem máy/giả lập đang có
   ./dev.sh logs       theo dõi log lần chạy gần nhất
   ./dev.sh generate   sinh portalapp.xcodeproj từ project.yml
