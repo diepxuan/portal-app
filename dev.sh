@@ -29,7 +29,27 @@
 # Watch: build/lỗi KHÔNG làm chết vòng lặp — chỉ báo rồi chờ commit kế tiếp.
 # Ngoại lệ: `git pull` thất bại (file local chưa commit) → bỏ qua commit đó.
 #
+# TỰ CHẠY LẠI khi dev.sh được cập nhật:
+#   `git pull` sửa chính dev.sh → script exec lại chính nó với lời gọi gốc
+#   (`./dev.sh` ra `./dev.sh`, `./dev.sh status` ra `./dev.sh status`) và
+#   nguyên môi trường (LOG_PUSH_HOST, WATCH_BRANCH, IOS_DEVICE...).
+#   Vì tiến trình đang chạy vẫn giữ code cũ trong bộ nhớ của bash.
+#   Mỗi lần tự chạy lại ghi 1 dòng vào logs/restarts.log.
+#
 set -euo pipefail
+
+# ─── Giữ nguyên lời gọi gốc để TỰ CHẠY LẠI ───────────────────────────────────
+#
+# Phải ghi TRƯỚC khi dispatcher `shift` tham số và trước khi `set --` chen
+# mặc định — nếu không, lúc re-exec sẽ mất yêu cầu ban đầu (vd `./dev.sh
+# status` chạy lại thành `watch`).
+#
+# Vì sao cần: `git pull` có thể cập nhật CHÍNH dev.sh. Tiến trình đang chạy
+# vẫn là code cũ (bash đã nạp script vào bộ nhớ) → phải exec lại để dùng
+# script mới, kèm nguyên môi trường (LOG_PUSH_HOST, WATCH_BRANCH...) và lời
+# gọi gốc.
+SCRIPT_PATH="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]}")"
+ORIGINAL_ARGS=("$@")
 
 # ─── Cấu hình ────────────────────────────────────────────────────────────────
 
@@ -564,6 +584,46 @@ remote_head() {
   git ls-remote origin "refs/heads/${WATCH_BRANCH}" 2>/dev/null | cut -f1 || true
 }
 
+# Dấu vân tay nội dung dev.sh — để biết `git pull` có cập nhật chính script.
+script_hash() {
+  cksum "$SCRIPT_PATH" 2>/dev/null | awk '{print $1}' || true
+}
+
+# Chạy lại CHÍNH script này với lời gọi gốc + môi trường hiện tại.
+#
+# - `exec`: thay thế tiến trình, không để lại tiến trình cũ mồ côi (watch cũ
+#   và watch mới cùng build sẽ đánh nhau).
+# - export các biến cấu hình trước khi exec: người dùng có thể đặt dạng biến
+#   shell chưa export (`WATCH_BRANCH=dev ./dev.sh`) — exec chỉ truyền môi
+#   trường, nên phải export để không mất cấu hình.
+# - `ORIGINAL_ARGS` rỗng (gọi `./dev.sh` không tham số) thì exec không tham số
+#   → default watch. Phải tách nhánh: bash 3.2 (macOS) + `set -u` sẽ báo lỗi
+#   khi mở rộng mảng rỗng.
+reexec_self() {
+  export LOG_PUSH_HOST IOS_DEVICE IOS_SIMULATOR WATCH_BRANCH WATCH_INTERVAL IOS_TEAM_ID
+
+  # Ghi lại lần tự chạy lại để Bột đọc được qua logs/.
+  #
+  # KHÔNG dùng "${ORIGINAL_ARGS[*]:-}": bash 3.2 của macOS + `set -u` báo
+  # "unbound variable" khi mảng RỖNG — sẽ làm hỏng đúng lúc cần chạy lại.
+  local args_text=""
+  if [ "${#ORIGINAL_ARGS[@]}" -gt 0 ]; then
+    args_text="${ORIGINAL_ARGS[*]}"
+  fi
+
+  mkdir -p "$LOG_DIR" 2>/dev/null || true
+  {
+    printf '[%s] re-exec dev.sh (hash=%s) args=[%s] branch=%s interval=%s push=%s\n' \
+      "$(date '+%Y-%m-%d %H:%M:%S')" "$(script_hash)" \
+      "$args_text" "$WATCH_BRANCH" "$WATCH_INTERVAL" "${LOG_PUSH_HOST:-}"
+  } >>"${LOG_DIR}/restarts.log" 2>/dev/null || true
+
+  if [ "${#ORIGINAL_ARGS[@]}" -gt 0 ]; then
+    exec "$SCRIPT_PATH" "${ORIGINAL_ARGS[@]}"
+  fi
+  exec "$SCRIPT_PATH"
+}
+
 cmd_watch() {
   require_macos
   require_xcode
@@ -609,6 +669,10 @@ cmd_watch() {
     echo
     ok "GitHub có commit mới: ${current_remote:0:8} — $(date '+%H:%M:%S')"
 
+    # Ghi dấu vân tay dev.sh TRƯỚC khi pull để biết pull có sửa chính script.
+    local hash_before hash_after
+    hash_before="$(script_hash)"
+
     # Pull lỗi (file local sửa tay, đang ở branch khác...) → DỪNG lần này,
     # KHÔNG build code cũ rồi báo như vừa cập nhật.
     if ! git pull --ff-only origin "$WATCH_BRANCH" >/dev/null 2>&1; then
@@ -616,6 +680,16 @@ cmd_watch() {
       err "Có thay đổi local chưa commit? Xem: git status"
       err "Bỏ qua commit này, chờ commit kế tiếp."
       continue
+    fi
+
+    # dev.sh VỪA ĐỔI → chạy lại CHÍNH script này với cấu hình + lời gọi gốc.
+    # Tiến trình đang chạy vẫn là code cũ trong bộ nhớ của bash.
+    hash_after="$(script_hash)"
+    if [ "$hash_after" != "$hash_before" ]; then
+      echo
+      ok "dev.sh vừa được cập nhật — tự chạy lại với cấu hình hiện tại..."
+      echo
+      reexec_self
     fi
 
     STAMP="$(date '+%Y%m%d-%H%M%S')"
@@ -665,6 +739,7 @@ Biến môi trường:
 Log: ${LOG_DIR}/
   build-<thời-gian>.log    output xcodebuild + ghi chú của script
   runtime-<thời-gian>.log  log app khi chạy trên giả lập
+  restarts.log             các lần dev.sh tự chạy lại (khi script được cập nhật)
   latest.log               bản build mới nhất
 EOF
     exit 1

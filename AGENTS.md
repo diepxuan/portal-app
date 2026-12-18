@@ -108,6 +108,7 @@ Không chạy được → ghi rõ trong báo cáo: "chưa build trên Mac", kè
   `project.yml`. Không dùng CocoaPods.
 - Build trên máy này (Linux) **không được** — phải nhờ Sếp chạy `./dev.sh run` trên Mac.
 - Log build + log chạy ghi vào `logs/` — đọc tại chỗ, không cần Sếp gửi.
+- `dev.sh` tự chạy lại khi chính nó được cập nhật (ghi `logs/restarts.log`) — không cần Sếp Ctrl-C chạy lại.
 - Ký code: free provisioning (Apple ID thường, hết hạn 7 ngày). Không cần Apple Developer Program.
 
 ---

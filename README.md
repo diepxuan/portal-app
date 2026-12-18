@@ -32,6 +32,10 @@ brew install xcodegen
 Mỗi lần có commit mới trên `main`: tự `git pull` → build → cài máy thật (nếu cắm)
 hoặc giả lập → mở app → ghi log vào `logs/`.
 
+Nếu `git pull` cập nhật chính `dev.sh` → script **tự chạy lại** với lời gọi gốc
+và nguyên môi trường (`LOG_PUSH_HOST`, `WATCH_BRANCH`...), không cần Ctrl-C.
+Mỗi lần tự chạy lại ghi vào `logs/restarts.log`.
+
 ## Lệnh thường dùng
 
 ```bash
