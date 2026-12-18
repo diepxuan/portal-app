@@ -1,0 +1,83 @@
+# Build thử app iOS trên máy macOS của GitHub Actions.
+#
+# Vì sao cần: máy dev là Linux, KHÔNG có Xcode → mỗi lần sửa Swift đều mù,
+# phải chờ Sếp build trên Mac mới biết hỏng. CI này build mỗi push/PR để lỗi
+# biên dịch lộ ra ngay trong PR, không đợi vòng qua máy Sếp.
+#
+# Không ký code: CI không có chứng chỉ/Apple ID (đăng nhập Apple cần 2FA
+# không dùng được trong CI). Nên chỉ build cho giả lập + build thiết bị
+# KHÔNG ký (CODE_SIGNING_ALLOWED=NO) để kiểm biên dịch và kiến trúc arm64.
+# Cài lên iPhone thật vẫn phải làm trên Mac của Sếp bằng ./dev.sh.
+name: iOS build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ios-build-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 30
+
+    steps:
+      - name: Lấy mã nguồn
+        uses: actions/checkout@v4
+
+      - name: Thông tin Xcode
+        run: |
+          xcodebuild -version
+          xcodebuild -showsdks | tail -20
+
+      - name: Cài XcodeGen
+        run: brew install xcodegen
+
+      - name: Sinh project từ project.yml
+        run: |
+          xcodegen generate
+          xcodebuild -list -project portalapp.xcodeproj
+
+      - name: Chuẩn bị thư mục log
+        run: mkdir -p logs
+
+      - name: Build cho giả lập
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project portalapp.xcodeproj \
+            -scheme portalapp \
+            -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            build 2>&1 | tee logs/ci-simulator.log
+
+      - name: Build cho thiết bị (không ký code)
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project portalapp.xcodeproj \
+            -scheme portalapp \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            build 2>&1 | tee logs/ci-device.log
+
+      - name: Lưu log build
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-logs
+          path: logs/
+          if-no-files-found: ignore
+          retention-days: 14

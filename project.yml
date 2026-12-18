@@ -53,6 +53,11 @@ targets:
       path: PortalApp/Info.plist
       properties:
         CFBundleDisplayName: Portal
+        # Giữ dạng biến build (KHÔNG để XcodeGen ghi số cứng): đổi
+        # MARKETING_VERSION trong `settings.base` là version trong plist đổi
+        # theo. XcodeGen chỉ ghi giá trị literal vào plist.
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         # Base URL API — đổi môi trường ở đây, không sửa code.
         # Hiện trỏ domain DEV vì production chưa deploy API.
         APIBaseURL: https://portaldev.diepxuan.io.vn/api/v1
@@ -69,3 +74,22 @@ targets:
           - UIInterfaceOrientationPortrait
         UIStatusBarStyle: UIStatusBarStyleDarkContent
         UIViewControllerBasedStatusBarAppearance: false
+
+# Scheme chia sẻ — BẮT BUỘC, không để XcodeGen tự sinh.
+#
+# XcodeGen chỉ sinh scheme khi `project.yml` khai báo (`schemes:` hoặc
+# `targets.<tên>.scheme`). Thiếu khai báo thì project sinh ra KHÔNG có
+# scheme nào → `xcodebuild -scheme portalapp` báo "does not contain a scheme
+# named portalapp" (dev.sh và CI đều gọi -scheme). Lỗi này chưa từng lộ vì
+# các lần build trước dừng sớm ở bước ký code, chưa tới xcodebuild.
+schemes:
+  portalapp:
+    build:
+      targets:
+        portalapp: all
+    run:
+      config: Debug
+    profile:
+      config: Release
+    archive:
+      config: Release

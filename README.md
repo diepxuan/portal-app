@@ -32,6 +32,14 @@ không dùng Expo / React Native.
 Mỗi lần có commit mới trên `main`: tự `git pull` → build → cài máy thật (nếu cắm)
 hoặc giả lập → mở app → ghi log vào `logs/`.
 
+**Chỉ chọn máy thật khi máy ĐANG KẾT NỐI.** `xcrun devicectl list devices` liệt kê
+cả máy đã ghép nhưng chưa cắm (State `unavailable`) — script lọc bỏ, báo rõ và
+chuyển sang giả lập. Trước đây không lọc nên không cắm máy vẫn chọn máy thật rồi
+thất bại vì thiếu Development Team.
+
+`dev.sh` đọc Development Team theo thứ tự: `IOS_TEAM_ID` → `project.pbxproj` →
+chứng chỉ ký đang có trên máy. Nếu vẫn không có → báo lỗi và ghi vào log.
+
 Nếu `git pull` cập nhật chính `dev.sh` → script **tự chạy lại** với lời gọi gốc
 và nguyên môi trường (`LOG_PUSH_HOST`, `WATCH_BRANCH`...), không cần Ctrl-C.
 Mỗi lần tự chạy lại ghi vào `logs/restarts.log`.
@@ -48,7 +56,19 @@ Mỗi lần tự chạy lại ghi vào `logs/restarts.log`.
 ./dev.sh generate   # sinh lại portalapp.xcodeproj
 ```
 
-Biến môi trường: `IOS_DEVICE`, `IOS_SIMULATOR`, `LOG_PUSH_HOST`, `WATCH_BRANCH` (mặc định `main`) — xem `./dev.sh`.
+Biến môi trường: `IOS_DEVICE`, `IOS_SIMULATOR`, `IOS_TEAM_ID`, `LOG_PUSH_HOST`, `WATCH_BRANCH` (mặc định `main`) — xem `./dev.sh`.
+
+## CI — build tự động trên GitHub Actions
+
+`.github/workflows/ios-build.yml` chạy trên `macos-15` mỗi push/PR vào `main`:
+
+1. cài XcodeGen, sinh `portalapp.xcodeproj` từ `project.yml`
+2. build giả lập (`generic/platform=iOS Simulator`, Debug)
+3. build thiết bị (`generic/platform=iOS`, Release) với `CODE_SIGNING_ALLOWED=NO`
+4. tải log về artifact (14 ngày)
+
+**Không ký code** — CI không có chứng chỉ/Apple ID. Nên CI chỉ bắt lỗi biên dịch,
+kiểu, thiếu file; cài lên iPhone thật vẫn làm trên Mac bằng `./dev.sh`.
 
 ## Cấu trúc
 
