@@ -5,7 +5,7 @@
 Memory dài hạn cho Bột trên dự án `portal-app`. Ghi lại quyết định, bài học, trạng thái thật.
 Đọc trước mọi task lớn để không lặp lại lỗi cũ.
 
-Cập nhật lần cuối: 2026-11-28 — merge PR #3 (tầng auth), bypass Cloudflare, tách base URL theo môi trường.
+Cập nhật lần cuối: 2026-12-18 — chuyển sang Swift + SwiftUI (PR #42), `dev.sh` watch tự chạy lại (PR #43), quy tắc DSH (PR #41), chạm menu mở màn danh mục.
 
 ---
 
@@ -172,6 +172,10 @@ và `cf-ray` có mặt. Response 404 có trace `/var/www/html/vendor/laravel/...
 ---
 
 ## 5. Bài học
+
+> Các mục §5.0 – §5.0a21 viết thời Expo: bài học vẫn đúng về TƯ DUY (không đoán,
+> không tin trí nhớ, kiểm bằng nguồn thật), nhưng chi tiết kỹ thuật (src/app,
+> expo-*, npm) là lịch sử — không áp dụng cho bản Swift.
 
 ### 5.0. Không biến trí nhớ thành validate cứng (2026-11-28)
 
