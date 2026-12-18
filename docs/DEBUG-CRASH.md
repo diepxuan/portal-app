@@ -9,12 +9,12 @@ log iPhone được. Mọi thứ dưới đây Sếp làm trên Mac, Bột đọ
 
 ```bash
 cd ~/Developer/portalapp
-git pull && rm -rf ios && npm install
-./dev.sh start
+git pull
+./dev.sh run        # hoặc ./dev.sh (watch)
 ```
 
-`rm -rf ios` **bắt buộc** khi PR có đổi dependency native (thêm/bớt thư viện có
-native code) — để prebuild lại và `pod install` cài đúng pod.
+`dev.sh` tự sinh lại `portalapp.xcodeproj` từ `project.yml` nếu cần.
+Không còn `ios/`, không còn `pod install` — app SwiftUI dùng project sinh bởi XcodeGen.
 
 ### Sau khi build xong, kiểm 5 bước
 
@@ -32,26 +32,32 @@ Bước nào fail, ghi lại số bước rồi làm mục 2.
 
 ## 2. App tắt ngay khi mở — lấy log
 
-**Metro console KHÔNG có log này.** App tắt trước khi React render, lỗi nằm ở
+**Console Xcode/Metro KHÔNG có log này.** App tắt trước khi render, lỗi nằm ở
 tầng native.
 
-### Cách A — script (nhanh nhất)
+### Cách A — `dev.sh` (nhanh nhất)
 
 ```bash
 cd ~/Developer/portalapp
-./scripts/collect-ios-log.sh
+git pull
+./dev.sh run
 ```
 
-Script tự: kiểm môi trường → tìm iPhone đang cắm → mở app → **bắt log 20 giây**
-→ lưu `.dev-logs/crash-<thời-gian>.log` → in 60 dòng cuối + dòng nghi lỗi.
+`dev.sh` build → cài → chạy và ghi log vào `logs/`:
 
-Xong thì gửi Bột file đó:
+```
+logs/build-<giờ>.log       output xcodebuild + ghi chú của script
+logs/runtime-<giờ>.log     log app khi chạy trên giả lập
+logs/latest.log            bản build mới nhất
+```
+
+Xong thì gửi Bột file trong `logs/`:
 
 ```bash
-open .dev-logs/          # mở thư mục, kéo file vào chat
+open logs/          # mở thư mục, kéo file vào chat
 ```
 
-Máy có nhiều iPhone: `./scripts/collect-ios-log.sh <UDID>`
+Máy có nhiều iPhone: `IOS_DEVICE=<UDID> ./dev.sh run`
 Xem UDID: `xcrun devicectl list devices`
 
 ### Cách B — Xcode (khi script không ra log)
@@ -152,7 +158,7 @@ Bước 3 mà vẫn chờ → SQLite chưa ghi. Bước 4 mà trắng → SQLite
 | iPhone cắm vào máy Bột | Không cài, không mở app |
 | Quyền truy cập máy Sếp | Không xem log thiết bị |
 
-Bột **chỉ** chạy được: `tsc`, `lint`, `npm run check`, `expo start --web`.
+Bột **chỉ** chạy được: `swiftc -parse`, `swiftc -typecheck` (phần Core), `bash -n dev.sh`.
 
-Đó là lý do `docs/TESTING.md` ghi rõ: **`npm run check` là điều kiện tối thiểu,
-không phải điều kiện đủ**. Lỗi native chỉ lộ khi chạy thật trên máy thật.
+Đó là lý do `docs/TESTING.md` ghi rõ: **kiểm cú pháp là điều kiện tối thiểu,
+không phải điều kiện đủ**. Lỗi SwiftUI/Keychain/SQLite chỉ lộ khi chạy thật trên Mac.

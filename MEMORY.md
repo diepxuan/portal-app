@@ -5,7 +5,7 @@
 Memory dài hạn cho Bột trên dự án `portal-app`. Ghi lại quyết định, bài học, trạng thái thật.
 Đọc trước mọi task lớn để không lặp lại lỗi cũ.
 
-Cập nhật lần cuối: 2026-11-28 — merge PR #3 (tầng auth), bypass Cloudflare, tách base URL theo môi trường.
+Cập nhật lần cuối: 2026-12-18 — chuyển sang Swift + SwiftUI (PR #42), `dev.sh` watch tự chạy lại (PR #43), quy tắc DSH (PR #41), chạm menu mở màn danh mục.
 
 ---
 
@@ -24,6 +24,10 @@ Cập nhật lần cuối: 2026-11-28 — merge PR #3 (tầng auth), bypass Clou
 ---
 
 ## 1. Nhật ký
+
+> Các mục dưới đây là **lịch sử** — viết lúc dự án còn dùng Expo. Từ §1g
+> (2026-12-18) app là Swift + SwiftUI; nhắc `src/app/*.tsx`, `expo`, `EAS`,
+> `npx expo install` trong các mục cũ chỉ để tra lại bối cảnh, KHÔNG áp dụng nữa.
 
 ### 1g. Chuyển sang Swift + SwiftUI (2026-12-18)
 
@@ -129,17 +133,13 @@ và `cf-ray` có mặt. Response 404 có trace `/var/www/html/vendor/laravel/...
 
 | Quyết định | Nội dung |
 |---|---|
-| Base URL | `.env.development` = dev, `.env.production` = **TẠM trỏ dev** vì production chưa deploy API |
+| Base URL | `project.yml` → `info.properties.APIBaseURL` = **dev** (production chưa deploy API); fallback trong code trỏ production |
 | Fallback code | trỏ **production**, KHÔNG trỏ `portal.diepxuan.corp` (LAN) |
 | Context công ty/năm | app lưu local, gửi header `X-Company-Id` + `X-Year`, web session KHÔNG đổi |
-| EAS env | biến đã set cho development/preview/production |
-| Expo account | `caothu159` (User) — KHÔNG dùng token robot `claw` cho Expo Go |
-| Dev server (Linux) | `./dev.sh start` — systemd unit `portal-app-expo` (cần sudo), Metro + tunnel cho **Expo Go**, log `/var/log/portal-app-expo/expo.log` |
-| Build app (macOS) | `./dev.sh start` — **watch GitHub → pull → build Release → cài iPhone**. KHÔNG chạy Metro/tunnel, KHÔNG dùng Expo Go |
-| Healthcheck | systemd timer `portal-app-expo-healthcheck` mỗi 60s, log `/var/log/portal-app-expo/healthcheck.log` |
-| Watch GitHub | `./dev.sh watch` — macOS: pull + build Release + cài iPhone; Linux: pull + restart Metro |
-| Tunnel | Mặc định `--tunnel` = `@expo/ws-tunnel` của Expo, domain `*.on.expo.app`, KHÔNG cần ngrok |
-| Mạng | **CHỈ dùng tunnel.** Sếp KHÔNG có LAN — không đề xuất `--lan` nữa (Sếp đã yêu cầu rõ 2026-12-06) |
+| Build app (macOS) | `./dev.sh` (watch) hoặc `./dev.sh run` — pull → build → cài máy thật (nếu cắm) hoặc giả lập → mở app. Log ở `logs/` |
+| Log về máy Bột | `LOG_PUSH_HOST=root@openclaw ./dev.sh` — scp log sang `/data/portal-app/logs/` |
+| Tự chạy lại | `git pull` sửa `dev.sh` → re-exec với tham số + env gốc; ghi `logs/restarts.log` |
+| Mạng | Sếp KHÔNG có LAN — không đề xuất `--lan`. App native không cần tunnel |
 
 ---
 
@@ -163,15 +163,19 @@ và `cf-ray` có mặt. Response 404 có trace `/var/www/html/vendor/laravel/...
 | Quyết định | Nội dung |
 |---|---|
 | Web giữ Livewire | Không chuyển web sang React — 31k LOC đang chạy tốt, rủi ro cao |
-| App dùng Expo | 1 codebase cho iOS + Android + Web |
+| App dùng Swift + SwiftUI | iOS native (đổi 2026-12-18). Expo bị bỏ vì bug RNSSafeAreaView crash iOS 26 + nhiều lớp bên thứ ba |
 | Repo riêng | `portal-app` tách khỏi `portal` |
-| Build iOS | Qua EAS Cloud (máy dev Linux, không Xcode) |
+| Build iOS | Sếp chạy `./dev.sh` trên Mac (Xcode + XcodeGen). Máy dev Linux không build được |
 | Auth | Sanctum Bearer token (không dùng session cookie) |
 | Context | Header `X-Company-Id` / `X-Year` thay cho session |
 
 ---
 
 ## 5. Bài học
+
+> Các mục §5.0 – §5.0a21 viết thời Expo: bài học vẫn đúng về TƯ DUY (không đoán,
+> không tin trí nhớ, kiểm bằng nguồn thật), nhưng chi tiết kỹ thuật (src/app,
+> expo-*, npm) là lịch sử — không áp dụng cho bản Swift.
 
 ### 5.0. Không biến trí nhớ thành validate cứng (2026-11-28)
 
@@ -900,26 +904,26 @@ Tool write yêu cầu đọc file trong cùng turn trước khi overwrite.
 
 ### 6.3 Trong repo (đã xong)
 
-- ✅ `src/api/client.ts` — HTTP client + context header tự động
-- ✅ `src/api/auth.ts` — auth/token, auth/revoke, me (khớp API thật)
-- ✅ `src/api/tokenStorage.ts` — Keychain/Keystore + fallback web
-- ✅ `src/hooks/useAuth.tsx` — auth context + khôi phục phiên
-- ✅ `src/tokens/` — design token port từ Portal
-- ✅ Màn hình login + home
-- ✅ `eas.json` 3 profile + liên kết EAS
-- ✅ `dev.sh` — service systemd cho Expo dev server
-- ✅ `ios.bundleIdentifier` + `android.package` = **`com.diepxuan.portalapp`** (PR #11)
+- ✅ `PortalApp/Core/APIClient.swift` — HTTP client + context header tự động
+- ✅ `PortalApp/Core/SessionStore.swift` — auth + 2FA + khôi phục phiên
+- ✅ `PortalApp/Core/Keychain.swift` — token lưu Keychain
+- ✅ `PortalApp/Core/Database.swift` — SQLite (menu + danh mục), cache-first
+- ✅ `PortalApp/Design/Tokens.swift` — design token port từ Portal
+- ✅ `PortalApp/Features/` — Login, TwoFactor, Home, Drawer, Menu, Dict
+- ✅ `project.yml` — XcodeGen; `dev.sh` — watch/pull/build/cài/log
+- ✅ Bundle id `com.diepxuan.portalapp`
+- ✅ Chạm menu có màn danh mục → mở màn (2026-12-18)
 
 ### 6.4 Còn thiếu trong repo
 
-- Các màn hình nghiệp vụ (chờ API danh mục + Portal sửa `ma_cty`)
+- Các màn hình nghiệp vụ khác ngoài 11 danh mục (chờ API)
+- 495 màn report/voucher còn chờ làm native (hiện chỉ có màn danh mục)
 
 ### 6.4b Bundle ID — ĐÃ CHỐT
 
 | Hạng mục | Giá trị |
 |---|---|
 | iOS | `com.diepxuan.portalapp` |
-| Android | `com.diepxuan.portalapp` |
 
 **Không đổi được sau khi phát hành App Store.** Sếp đã có lúc tự đổi thành
 `com.caothu159.portal-app` (commit `5bc80e1 xcode`) nhưng merge giữ bản
@@ -927,13 +931,15 @@ Tool write yêu cầu đọc file trong cùng turn trước khi overwrite.
 
 ### 6.5 Màn hình đã có
 
-| Route | File | Nguồn hành vi |
+| Màn hình | File | Nguồn hành vi |
 |---|---|---|
-| `/login` | `src/app/login.tsx` | `resources/views/auth/login.blade.php` |
-| `/` | `src/app/index.tsx` | dashboard khung + ngữ cảnh |
-| `/company` | `src/app/company.tsx` | `Livewire/System/CompanySelector.php` + view |
-| `/year` | `src/app/year.tsx` | `Livewire/Si/Vch/YearSelector.php` + `InputYearWorked` |
-| `/menu` | `src/app/menu.tsx` | `GET /api/v1/system/menu` (KHÔNG lọc active — hiện cả 665 node giống web). Bấm tên → modal chi tiết |
+| Đăng nhập | `PortalApp/Features/Login/LoginView.swift` | `resources/views/auth/login.blade.php` |
+| 2FA | `PortalApp/Features/TwoFactor/TwoFactorView.swift` | `POST /auth/two-factor` |
+| Dashboard | `PortalApp/Features/Home/HomeView.swift` | dashboard khung |
+| Chọn công ty | `PortalApp/Features/Drawer/DrawerView.swift` (`CompanyView`) | `Livewire/System/CompanySelector.php` + view |
+| Chọn năm | `PortalApp/Features/Drawer/DrawerView.swift` (`YearView`) | `Livewire/Si/Vch/YearSelector.php` + `InputYearWorked` |
+| Cây menu | `PortalApp/Features/Menu/MenuTreeView.swift` | `GET /api/v1/system/menu` (hiện cả node tắt). Chạm tên → mở màn danh mục nếu có, không thì modal |
+| 11 danh mục | `PortalApp/Features/Dict/DictListView.swift` + `DictConfigs.swift` | `GET /{module}/dict/{slug}` |
 
 Nhãn tiếng Việt chép nguyên từ view gốc. Quy tắc năm: `InputYearWorked::FIRST_YEAR = 2016`,
 `availableYears()` = 2016 → năm hiện tại + 1.
@@ -944,4 +950,3 @@ Nhãn tiếng Việt chép nguyên từ view gốc. Quy tắc năm: `InputYearWo
 
 - Portal repo: `/data/portal/`
 - Simba docs: `/data/portal/simba-docs/`
-- Template Expo gốc: `AGENTS.expo-template.md` (giữ để tra cứu hướng dẫn chính thức của Expo)

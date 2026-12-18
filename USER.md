@@ -22,7 +22,7 @@
 
 ## 3. Context
 
-- Làm việc chính trong `/data/portal-app/` (Expo app)
+- Làm việc chính trong `/data/portal-app/` (app iOS SwiftUI)
 - Backend và toàn bộ nghiệp vụ nằm ở `/data/portal/` (Laravel + Livewire + SimbaERP)
 - Persona dùng chung **Bột** với Portal Agent và các dự án khác
 - Sếp ưu tiên: không phá hệ thống Portal đang chạy, không viết lại thứ đã hoạt động

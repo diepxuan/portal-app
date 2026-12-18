@@ -12,6 +12,15 @@ struct MenuTreeView: View {
     /// `true` khi nhúng trong ngăn kéo — bỏ tiêu đề lớn, giữ ô tìm kiếm.
     var isDrawer: Bool = false
 
+    /**
+     * Chạm một menu có màn native (khớp `portal.route` với `dictConfigs`).
+     *
+     * Do màn cha (`HomeView`) đẩy `DictConfig` vào `NavigationStack`. Truyền
+     * callback thay vì tự điều hướng: `MenuTreeView` nằm trong ngăn kéo, không
+     * sở hữu `NavigationStack` — tự push sẽ mở màn phía sau ngăn kéo.
+     */
+    var onSelectDict: ((DictConfig) -> Void)?
+
     @EnvironmentObject private var session: SessionStore
 
     @State private var roots: [MenuNode] = []
@@ -296,7 +305,7 @@ struct MenuTreeView: View {
         return AnyView(VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top, spacing: Tokens.Spacing.sm) {
                 Button {
-                    selected = node
+                    handleTap(node)
                 } label: {
                     Text(node.name)
                         .font(.system(
@@ -352,6 +361,29 @@ struct MenuTreeView: View {
         )
     }
 
+    /**
+     * Chạm tên menu.
+     *
+     * - Có màn native (khớp `portal.route` với `dictConfigs`) → mở luôn
+     * - Chưa có → mở modal chi tiết (KHÔNG mở Portal web)
+     *
+     * Chọn báo "chưa hỗ trợ" thay vì WebView: app là native, nhúng web làm
+     * trải nghiệm lệch và không kiểm soát được. 495 màn còn chờ làm native.
+     */
+    private func handleTap(_ node: MenuNode) {
+        // Có config VÀ có nơi nhận điều hướng mới mở màn — thiếu callback thì
+        // dùng modal, không im lặng không làm gì.
+        if let route = node.portal?.route,
+            let config = findDictConfig(route: route),
+            let onSelectDict
+        {
+            onSelectDict(config)
+            return
+        }
+
+        selected = node
+    }
+
     private func toggle(_ menuid: String) {
         if expanded.contains(menuid) {
             expanded.remove(menuid)
@@ -397,6 +429,12 @@ private struct MenuDetailSheet: View {
 
                     if node.portal == nil {
                         Text("Menu này chưa có màn hình tương ứng trong Portal.")
+                            .font(.system(size: Tokens.FontSize.sm))
+                            .foregroundColor(Tokens.Color.secondary)
+                    } else if node.portal?.route.flatMap({ findDictConfig(route: $0) }) == nil {
+                        // Có màn trên Portal web nhưng CHƯA port sang native —
+                        // nói rõ để user không tưởng app bị lỗi.
+                        Text("Menu này có màn trên Portal web nhưng chưa có màn native trong app.")
                             .font(.system(size: Tokens.FontSize.sm))
                             .foregroundColor(Tokens.Color.secondary)
                     }

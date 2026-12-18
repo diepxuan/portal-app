@@ -46,7 +46,6 @@ Nếu endpoint chưa có:
 
 Quy tắc:
 
-- Route mới → file trong `src/app/`, khai báo trong `_layout.tsx` nếu cần
 - Màn hình → `PortalApp/Features/`
 - Gọi API → `PortalApp/Core/APIClient.swift`
 - Màu/cỡ chữ → `PortalApp/Design/Tokens.swift`, không hardcode
@@ -107,6 +106,6 @@ chore: nâng version Swift
 |---|---|
 | API chưa có | Ghi backlog, báo Sếp, dừng |
 | Thiếu tên field/label | Tra `simba-docs`/component gốc; vẫn thiếu → hỏi Sếp |
-| Lỗi build native | Báo Sếp (cần EAS / Apple account) |
+| Lỗi build native | Báo Sếp (cần Xcode / Apple account trên Mac) |
 | Không build được trên Mac | Ghi rõ 'chưa build trên Mac', chỉ nêu những gì đã kiểm |
 | Lỗi lạ sau 2-3 lần thử | Dừng, đọc lại code từ đầu, không đoán mò |
