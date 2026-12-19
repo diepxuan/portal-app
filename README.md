@@ -32,10 +32,11 @@ không dùng Expo / React Native.
 Mỗi lần có commit mới trên `main`: tự `git pull` → build → cài máy thật (nếu cắm)
 hoặc giả lập → mở app → ghi log vào `logs/`.
 
-**Chỉ chọn máy thật khi máy ĐANG KẾT NỐI.** `xcrun devicectl list devices` liệt kê
-cả máy đã ghép nhưng chưa cắm (State `unavailable`) — script lọc bỏ, báo rõ và
-chuyển sang giả lập. Trước đây không lọc nên không cắm máy vẫn chọn máy thật rồi
-thất bại vì thiếu Development Team.
+**Chỉ chọn máy thật khi máy ĐANG CẮM CÁP USB.** `xcrun devicectl list devices`
+nhớ MỌI máy từng ghép: máy đã ghép đang cùng mạng hiện `available (paired)`
+(`transportType = localNetwork`), máy vắng hiện `unavailable`. Script lọc theo
+`connectionProperties.transportType == "wired"` (đọc bằng JSON output +
+python3), không cắm máy thì báo rõ và chuyển sang giả lập.
 
 `dev.sh` đọc Development Team theo thứ tự: `IOS_TEAM_ID` → `project.pbxproj` →
 chứng chỉ ký đang có trên máy. Nếu vẫn không có → báo lỗi và ghi vào log.

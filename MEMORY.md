@@ -64,6 +64,26 @@ vào log → log `logs/build-*.log` rỗng 0 byte. Giờ `err()` ghi cả vào `
 Team ID của Sếp: `RM6GMM2MQA` (đọc từ pbxproj — tức là phần `detect_team_id` đã
 chạy đúng).
 
+**Lần chạy 19:41 (sau PR #46) — Sếp còn phát hiện đúng một lỗi nữa:**
+"anh có cắm máy thật đâu? iphone thật này đâu ra?" — Sếp KHÔNG cắm máy mà
+script vẫn chọn máy thật `00008030-001004DE2212202E`.
+
+Nguyên nhân: `devicectl list devices` nhớ MỌI máy từng ghép. Máy đã ghép và
+đang cùng mạng hiện State **`available (paired)`**, `transportType =
+localNetwork` — KHÔNG có chữ `unavailable`, nên bộ lọc `grep -vi unavailable`
+vẫn khớp. Phải lọc theo **`connectionProperties.transportType == "wired"`**
+(máy cắm USB). Cách này các dự án khác cũng dùng (apollo-run coi
+`transportType !== 'wired'` là chưa cắm cáp).
+
+Đã viết lại `detect_iphone_udid` dùng `--json-output` + python3 đọc
+`hardwareProperties.udid` (UDID phần cứng — `identifier` là UUID nội bộ của
+CoreDevice, không phải UDID cho `-destination id=`). Không cắm máy → chuyển
+sang giả lập, kèm cảnh báo.
+
+Log cũng có lỗi mới: `No Account for Team "RM6GMM2MQA"` → Xcode chưa thêm
+Apple ID trong Settings → Accounts. `dev.sh` giờ in gợi ý cách sửa khi log
+có hai lỗi ký code thường gặp (`No Account for Team`, `No profiles for`).
+
 **CI:** `.github/workflows/ios-build.yml` (runner `macos-15`) — sinh project,
 build giả lập, build thiết bị không ký, tải log về artifact. Repo public nên
 phút runner macOS miễn phí; Actions đang bật nhưng là "selected actions" (chỉ

@@ -73,7 +73,14 @@ Log nằm trong thư mục project → agent đọc được, không cần Sếp
 | `No profiles for 'com.diepxuan.portalapp' were found ... pass -allowProvisioningUpdates` | Thiếu cờ tạo profile, hoặc Apple ID chưa đăng nhập trong Xcode → Accounts | `dev.sh` đã truyền `-allowProvisioningUpdates -allowProvisioningDeviceRegistration`; còn lỗi thì đăng nhập Apple ID trong Xcode → Settings → Accounts |
 | `Device <DVTiPhonePlaceholder ... Any iOS Device> is missing operatingSystemVersion` | Destination còn dạng `generic/platform=iOS,id=<UDID>` — `generic/` bỏ qua UDID | phải dùng `platform=iOS,id=<UDID>` (dev.sh đã sửa) |
 | `Không đọc được Development Team` | Không tìm thấy team ở `IOS_TEAM_ID`, pbxproj, chứng chỉ | đặt `IOS_TEAM_ID=<team>` |
-| `iPhone đã ghép nhưng chưa kết nối (State unavailable)` | Máy đã ghép nhưng chưa cắm cáp | cắm cáp, hoặc để chạy giả lập |
+
+**Vì sao lọc `transportType` chứ không lọc `State`:** `devicectl list devices`
+nhớ mọi máy từng ghép. Máy đã ghép và đang cùng mạng hiện
+`available (paired)` + `transportType = localNetwork`; máy vắng hiện
+`unavailable`. Cả hai **không** phải máy đang cắm cáp. Chỉ
+`connectionProperties.transportType == "wired"` mới là máy cắm USB.
+| `iPhone đã ghép nhưng chưa CẮM CÁP (không có transport wired)` | Máy đã ghép nhưng không cắm USB | cắm cáp, hoặc để chạy giả lập |
+| `No Account for Team "XXX"` | Xcode chưa có Apple ID cho team đó | Xcode → Settings → Accounts → thêm Apple ID |
 
 ## 3. Checklist runtime
 
