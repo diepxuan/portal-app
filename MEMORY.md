@@ -84,6 +84,22 @@ Log cũng có lỗi mới: `No Account for Team "RM6GMM2MQA"` → Xcode chưa th
 Apple ID trong Settings → Accounts. `dev.sh` giờ in gợi ý cách sửa khi log
 có hai lỗi ký code thường gặp (`No Account for Team`, `No profiles for`).
 
+**Lần chạy 2026-12-19/20 — giả lập THÀNH CÔNG, máy thật vẫn lỗi:**
+
+| Log | Kết quả |
+|---|---|
+| `build-20261219-175011.log` (79 KB) | **BUILD SUCCEEDED** trên giả lập (Release, `CODE_SIGNING_ALLOWED=NO`), kèm `runtime-20261219-175011.log` (23 KB) — app chạy, không crash |
+| `build-20261220-100156.log` (1,3 KB) | máy thật thất bại `exit=70`: `Timed out waiting for all destinations ... iPhone needs to be unlocked to enable development services Please unlock the device.` |
+
+Nguyên nhân máy thật: **màn hình iPhone đang khoá**. `xcodebuild` chờ 60s
+destination không sẵn sàng rồi chết — không phải lỗi code, không phải lỗi ký.
+
+Đã thêm `device_lock_state` (gọi `xcrun devicectl device info lockState
+--json-output`, đọc `result.passcodeRequired`) + `wait_device_unlocked`: máy
+đang khoá → in "MỞ KHOÁ MÀN HÌNH IPHONE" và chờ tối đa 300s trước khi build.
+Không hỏi được trạng thái (thiếu python3/xcrun) → cứ thử build như trước,
+không treo.
+
 **CI:** `.github/workflows/ios-build.yml` (runner `macos-15`) — sinh project,
 build giả lập, build thiết bị không ký, tải log về artifact. Repo public nên
 phút runner macOS miễn phí; Actions đang bật nhưng là "selected actions" (chỉ

@@ -392,6 +392,97 @@ launch_app_on_device() {
     "$bundle" >/dev/null 2>&1
 }
 
+# Máy thật đang khoá màn hình? `devicectl device info lockState` trả
+# `result.passcodeRequired` (true = cần mở khoá) và `result.unlockedSinceBoot`.
+# JSON output là giao diện chính thức cho script (help devicectl ghi rõ), nên
+# đọc bằng python3 thay vì grep chữ của bảng.
+#
+# Trả: 0 = đã mở khoá, 1 = đang khoá, 2 = không hỏi được (thiếu máy/python).
+device_lock_state() {
+  local device="$1"
+  command -v xcrun >/dev/null 2>&1 || return 2
+  command -v python3 >/dev/null 2>&1 || return 2
+
+  local json_file state
+  json_file="$(mktemp -t devicectl-lock 2>/dev/null || echo "/tmp/devicectl-lock-$$.json")"
+  xcrun devicectl device info lockState --device "$device" \
+    --quiet --json-output "$json_file" >/dev/null 2>&1 || true
+
+  state="$(python3 - "$json_file" <<'PY' 2>/dev/null || true
+import json, sys
+
+try:
+    data = json.load(open(sys.argv[1]))
+except Exception:
+    sys.exit(0)
+
+result = data.get("result") or {}
+passcode = result.get("passcodeRequired")
+if passcode is True:
+    print("locked")
+elif passcode is False:
+    print("unlocked")
+PY
+)"
+  rm -f "$json_file" 2>/dev/null || true
+
+  case "$state" in
+    unlocked) return 0 ;;
+    locked)   return 1 ;;
+    *)        return 2 ;;
+  esac
+}
+
+# Chờ Sếp mở khoá màn hình iPhone trước khi build lên máy thật.
+#
+# Vì sao phải chờ TRƯỚC khi build: máy khoá thì xcodebuild không thấy
+# destination khả dụng và chờ 60s rồi chết:
+#   "Timed out waiting for all destinations matching the provided destination
+#    specifier to become available ... error: iPhone needs to be unlocked to
+#    enable development services Please unlock the device."
+# (exit 70 — lỗi của Xcode chứ không phải lỗi code). Máy Sếp gặp lần chạy
+# log build-20261220-100156.log.
+wait_device_unlocked() {
+  local device="$1" timeout="${2:-300}" waited=0 state=0
+
+  device_lock_state "$device" || state=$?
+  # 0 = đã mở khoá; 2 = KHÔNG hỏi được (thiếu python3/xcrun) → cứ thử build
+  # như trước, không chặn 5 phút rồi bỏ. Chỉ chờ khi biết chắc máy ĐANG khoá.
+  if [ "$state" -eq 0 ] || [ "$state" -eq 2 ]; then
+    return 0
+  fi
+
+  echo
+  printf '  %s%s%s\n' "$C_WARN" \
+    "MỞ KHOÁ MÀN HÌNH IPHONE rồi để đó — em sẽ tự build khi máy mở khoá." "$C_END"
+
+  while [ "$waited" -lt "$timeout" ]; do
+    sleep 3
+    waited=$((waited + 3))
+
+    state=0
+    device_lock_state "$device" || state=$?
+    if [ "$state" -eq 0 ]; then
+      ok "Máy đã mở khoá — bắt đầu build."
+      return 0
+    fi
+    # Mất kết nối / không hỏi được nữa → dừng chờ, thử build để biết lỗi thật
+    # thay vì treo hết timeout.
+    if [ "$state" -eq 2 ]; then
+      return 0
+    fi
+
+    if [ $((waited % 30)) -eq 0 ]; then
+      printf '  %s\n' "vẫn chờ mở khoá... (${waited}s)"
+    fi
+  done
+
+  warn "Hết ${timeout}s mà máy vẫn khoá."
+  # Ghi vào log: lần này KHÔNG chạy xcodebuild, không ghi thì log 0 byte.
+  log "Máy vẫn khoá sau ${timeout}s — không build lần này."
+  return 1
+}
+
 # Chờ Sếp mở khoá iPhone rồi mở app. Tối đa $3 giây (mặc định 300).
 wait_unlock_and_launch() {
   local device="$1" bundle="$2" timeout="${3:-300}"
@@ -578,6 +669,13 @@ cmd_run() {
 run_on_device() {
   local device="$1" bundle="$2"
 
+  # Máy khoá thì xcodebuild chờ 60s rồi chết (exit 70) — chờ Sếp mở khoá trước.
+  # Trả 1 khi máy vẫn khoá sau timeout: không build tiếp, watch sẽ thử lại.
+  if ! wait_device_unlocked "$device"; then
+    err "Máy vẫn khoá — bỏ qua lần build này."
+    return 1
+  fi
+
   if ! build_app "platform=iOS,id=${device}" device; then
     err "Build THẤT BẠI."
     signing_hint
@@ -674,6 +772,10 @@ cmd_build() {
   simulator="$(detect_simulator_udid)"
 
   if [ -n "$device" ]; then
+    if ! wait_device_unlocked "$device"; then
+      err "Máy vẫn khoá — không build lần này."
+      err "Xem: tail -50 ${BUILD_LOG}"; exit 1
+    fi
     build_app "platform=iOS,id=${device}" device || {
       err "Build THẤT BẠI."; signing_hint; err "Xem: tail -50 ${BUILD_LOG}"; exit 1
     }
@@ -843,7 +945,7 @@ cmd_watch() {
   # Build lần đầu TRƯỚC khi vào watch (để chắc chắn app đã cài).
   # Lỗi KHÔNG làm chết watch — chỉ báo rồi chờ commit tiếp.
   if ! cmd_run; then
-    warn "Lần build đầu THẤT BẠI — vẫn tiếp tục watch. Xem log: ${BUILD_LOG}"
+    warn "Lần chạy đầu THẤT BẠI — vẫn tiếp tục watch. Xem log: ${BUILD_LOG}"
   fi
 
   echo
@@ -892,7 +994,7 @@ cmd_watch() {
     STAMP="$(date '+%Y%m%d-%H%M%S')"
     RUNTIME_LOG=""
     if ! cmd_run; then
-      warn "Build THẤT BẠI — vẫn tiếp tục watch commit kế tiếp."
+      warn "Lần chạy THẤT BẠI — vẫn tiếp tục watch commit kế tiếp."
       warn "Log: ${BUILD_LOG}"
     fi
   done
