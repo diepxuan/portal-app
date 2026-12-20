@@ -38,6 +38,11 @@ nhớ MỌI máy từng ghép: máy đã ghép đang cùng mạng hiện `availa
 `connectionProperties.transportType == "wired"` (đọc bằng JSON output +
 python3), không cắm máy thì báo rõ và chuyển sang giả lập.
 
+Trước khi build máy thật, `dev.sh` hỏi trạng thái khoá bằng
+`xcrun devicectl device info lockState`: máy đang khoá thì in "MỞ KHOÁ MÀN HÌNH
+IPHONE" và chờ tối đa 300s. Thiếu bước này thì xcodebuild chờ 60s destination
+rồi chết (exit 70, "iPhone needs to be unlocked").
+
 `dev.sh` đọc Development Team theo thứ tự: `IOS_TEAM_ID` → `project.pbxproj` →
 chứng chỉ ký đang có trên máy. Nếu vẫn không có → báo lỗi và ghi vào log.
 

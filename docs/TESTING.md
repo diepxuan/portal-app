@@ -81,6 +81,7 @@ nhớ mọi máy từng ghép. Máy đã ghép và đang cùng mạng hiện
 `connectionProperties.transportType == "wired"` mới là máy cắm USB.
 | `iPhone đã ghép nhưng chưa CẮM CÁP (không có transport wired)` | Máy đã ghép nhưng không cắm USB | cắm cáp, hoặc để chạy giả lập |
 | `No Account for Team "XXX"` | Xcode chưa có Apple ID cho team đó | Xcode → Settings → Accounts → thêm Apple ID |
+| `Timed out waiting for all destinations ... iPhone needs to be unlocked` | Màn hình iPhone đang khoá | mở khoá máy; `dev.sh` giờ tự chờ và báo trước |
 
 ## 3. Checklist runtime
 
