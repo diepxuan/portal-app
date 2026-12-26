@@ -9,14 +9,20 @@
 
 import SwiftUI
 
+/// Mọi đích điều hướng từ menu/ngăn kéo trên `NavigationStack` của Home.
+enum HomeDestination: Hashable {
+    case dict(DictConfig)
+    case portal(PortalScreenTarget)
+}
+
 struct HomeView: View {
     @EnvironmentObject private var session: SessionStore
 
     @State private var isDrawerOpen = false
-    @State private var dictPath: [DictConfig] = []
+    @State private var path: [HomeDestination] = []
 
     var body: some View {
-        NavigationStack(path: $dictPath) {
+        NavigationStack(path: $path) {
             ZStack(alignment: .leading) {
                 VStack(spacing: 0) {
                     topBar
@@ -40,7 +46,11 @@ struct HomeView: View {
                             onClose: { withAnimation { isDrawerOpen = false } },
                             onSelectDict: { config in
                                 withAnimation { isDrawerOpen = false }
-                                dictPath.append(config)
+                                path.append(.dict(config))
+                            },
+                            onSelectPortal: { target in
+                                withAnimation { isDrawerOpen = false }
+                                path.append(.portal(target))
                             }
                         )
                         .frame(width: min(geometry.size.width * 0.86, 360))
@@ -59,8 +69,13 @@ struct HomeView: View {
                         }
                     }
             )
-            .navigationDestination(for: DictConfig.self) { config in
-                DictListView(config: config)
+            .navigationDestination(for: HomeDestination.self) { destination in
+                switch destination {
+                case .dict(let config):
+                    DictListView(config: config)
+                case .portal(let target):
+                    PortalScreenView(target: target)
+                }
             }
         }
         .tint(Tokens.Color.primary)

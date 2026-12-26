@@ -13,6 +13,7 @@ import SwiftUI
 struct DrawerView: View {
     let onClose: () -> Void
     let onSelectDict: (DictConfig) -> Void
+    let onSelectPortal: (PortalScreenTarget) -> Void
 
     @EnvironmentObject private var session: SessionStore
 
@@ -51,7 +52,11 @@ struct DrawerView: View {
             Divider()
 
             // Cây menu — phần DUY NHẤT co giãn nên chiếm khoảng trống giữa.
-            MenuTreeView(isDrawer: true, onSelectDict: onSelectDict)
+            MenuTreeView(
+                isDrawer: true,
+                onSelectDict: onSelectDict,
+                onSelectPortal: onSelectPortal
+            )
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
 
             Divider()

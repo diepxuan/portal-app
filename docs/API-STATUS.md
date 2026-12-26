@@ -176,6 +176,28 @@ validate quyền, và trả lỗi đúng. Portal đã sửa xong phần này.
 | Rate limit 60 req/phút | Màn 3.6k dòng phải phân trang | App |
 | Màn hình báo cáo chưa có API | 404 route shell | Portal |
 
+## 5c. Màn native tổng quát — 2026-12-26
+
+Đọc mã nguồn Portal API V1 (`src/Http/Api/V1/**/*Controller.php`) thấy **165 màn**
+có controller (44 `Dict`, 41 `Vch`, 73 `Rpt`, 7 `Proc`). App đã dựng renderer
+native tổng quát `PortalScreenView` + metadata tự sinh
+`PortalApp/Core/PortalScreens.generated.swift` (chạy `python3 scripts/gen_portal_meta.py`).
+
+| Nhóm | Số màn | Cách hiển thị |
+|---|---:|---|
+| `dict` danh mục | 44 | 11 danh mục cũ dùng `DictListView` + SQLite; còn lại qua `PortalScreenView` (tải toàn bộ, tìm local, sheet đủ field) |
+| `vch` chứng từ | 41 | bảng cột động `{data, columns, meta}`, phân trang server; 11 màn có `show`, 7 có `details` |
+| `rpt` báo cáo | 73 | bảng cột động + bộ lọc động theo tham số Query, phân trang server |
+| `proc` xử lý | 7 | bảng cột động, phân trang server; 1 màn có `show` |
+
+Lưu ý:
+- Nhãn cột báo cáo lấy từ view/Livewire Portal qua metadata sinh sẵn; cột nào
+  Portal không có nhãn tiếng Việt thì hiện tên cột SQL thô (`sysReportResx` chỉ
+  có phía server Portal, API chưa trả `column_labels`).
+- Không sửa Portal: các controller alias/kế thừa vẫn tự dùng route module của nó.
+- Màn nào API yêu cầu tham số bắt buộc (vd `so/rpt/arrptbccn01sl` cần `ngay1, ngay2, tk, ma_kh`)
+  thì app hiện thông báo validate tiếng Việt từ Portal cho tới khi nhập đủ bộ lọc.
+
 ---
 
 ## 6. Cách tự kiểm lại

@@ -50,11 +50,38 @@ portal-app/
 │   ├── App.swift              # điểm vào + rẽ nhánh đăng nhập
 │   ├── Core/                  # APIClient, Models, SessionStore, Keychain, Database
 │   ├── Design/                # Tokens.swift, Components.swift
-│   └── Features/              # Login, TwoFactor, Home, Drawer, Menu, Dict
+│   └── Features/              # Login, TwoFactor, Home, Drawer, Menu, Dict, Portal
+├── scripts/
+│   └── gen_portal_meta.py     # sinh PortalScreens.generated.swift từ mã nguồn Portal
 ├── project.yml                # cấu hình project (XcodeGen) — KHÔNG commit .xcodeproj
 ├── dev.sh                     # build + chạy + log
 ├── docs/                      # tài liệu dự án (file này)
 └── logs/                      # log build/chạy (gitignore)
+```
+
+## 3b. Màn native tổng quát cho Portal API V1
+
+Portal tự đăng ký route API theo quy ước `/{module}/{kind}/{slug}`
+(`kind` = `dict | vch | rpt | proc`). App không viết tay 165 màn mà:
+
+1. `scripts/gen_portal_meta.py` đọc controller / resource / query / view / Livewire
+   của Portal (chỉ đọc, không sửa) → sinh `PortalApp/Core/PortalScreens.generated.swift`
+   gồm: endpoint, `idField`, `hasShow`, `hasDetails`, `writable`, thứ tự field,
+   danh sách tham số lọc, nhãn tiếng Việt của field/filter và lựa chọn `<select>`.
+2. `PortalScreenView` (`PortalApp/Features/Portal/PortalScreenView.swift`) render
+   chung theo `kind`:
+   - `dict`: tải toàn bộ, tìm LOCAL trên dữ liệu đã tải, sheet chi tiết đủ field.
+   - `vch` / `rpt` / `proc`: bảng cột động từ `{data, columns, meta}`, bộ lọc
+     động, phân trang server, chi tiết `{id}` + dòng con `{id}/details` nếu có.
+3. `MenuTreeView` chạm menu: 11 danh mục đã tối ưu SQLite dùng `DictListView`;
+   mọi route còn lại có metadata → `PortalScreenView`. Chưa khớp metadata →
+   mở modal chi tiết menu (không mở web).
+
+Sinh lại metadata khi Portal đổi API:
+
+```bash
+python3 scripts/gen_portal_meta.py            # mặc định đọc ../portal
+python3 scripts/gen_portal_meta.py <đường-dẫn-portal>
 ```
 
 **Quy tắc:** không commit `portalapp.xcodeproj/` — sinh lại từ `project.yml`.
