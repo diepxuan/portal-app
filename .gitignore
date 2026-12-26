@@ -30,7 +30,7 @@ credentials.json
 
 # docs/api/ là bind mount từ /data/portal/docs/api (cùng inode). Tài liệu
 # thuộc repo Portal, KHÔNG commit sang repo app — chỉ đọc tại chỗ.
-docs/api/
+docs/api
 
 # IDE
 .idea/
