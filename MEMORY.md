@@ -1003,11 +1003,27 @@ Tool write yêu cầu đọc file trong cùng turn trước khi overwrite.
 ### 6.4c Màn native tổng quát (2026-12-26)
 
 - `scripts/gen_portal_meta.py` đọc `../portal/diepxuan/laravel-catalog` → sinh
-  `PortalApp/Core/PortalScreens.generated.swift`: **165 màn** (44 dict, 41 vch, 73 rpt, 7 proc).
+  `PortalApp/Core/PortalScreens.generated.swift`: **165 màn** (44 dict, 41 vch, 73 rpt, 7 proc),
+  **92 khoá lọc**, 374 khoá field.
 - `PortalApp/Features/Portal/PortalScreenView.swift`: renderer chung dict/vch/rpt/proc
   (tìm local cho dict; bảng cột động + bộ lọc + phân trang server + chi tiết + details).
 - `PortalApp/Core/APIClient.swift`: thêm `fetchPortalList`, `fetchPortalDetail`, `fetchPortalDetails`.
 - `PortalApp/Core/PortalValueFormat.swift`: định dạng giá trị động + quy ước `ksd`.
+
+Đã sửa sau review PR #50:
+- **NSNumber vs Bool**: `JSONSerialization` trả số 0/1 là `NSNumber` mà `as? Bool`
+  của Swift nhận nhầm → mọi cột số 0/1 hiện "Không"/"Có". Đã xét `NSNumber` +
+  `CFBooleanGetTypeID` trước; thêm `rawText()` cho id (không chèn dấu nghìn).
+- **Bộ lọc**: generator chỉ lấy tham số `index()` (GET), bỏ tham số của
+  `store()`/`update()`. 200 → **92 khoá lọc**; bỏ hẳn `details`.
+- **Dict phân trang**: `po.dict.podmgiamua` (~13.858 dòng) API bắt buộc phân trang
+  → app tự bật khi API trả `meta.last_page` (trước kia chỉ thấy 50 dòng đầu).
+- **`proc` object đơn**: `in.proc.intransferincdvt`, `gl.proc.gltransferglcdtk`
+  trả `data` là object → bọc thành 1 dòng thay vì bảng rỗng.
+- **Đổi context**: màn tải lại theo `contextKey` (token|công ty|năm).
+- **Generator tái lập**: `sorted(glob)` + tie-break theo chữ cái trong `best()`.
+- **Tìm kiếm**: `search` nằm ở `.task(id: search)` cho màn tìm server (debounce
+  400ms), dict không phân trang thì tìm local; bỏ `search` khỏi sheet bộ lọc.
 
 ### 6.4b Bundle ID — ĐÃ CHỐT
 

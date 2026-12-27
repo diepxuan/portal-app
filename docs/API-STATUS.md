@@ -197,6 +197,17 @@ Lưu ý:
 - Không sửa Portal: các controller alias/kế thừa vẫn tự dùng route module của nó.
 - Màn nào API yêu cầu tham số bắt buộc (vd `so/rpt/arrptbccn01sl` cần `ngay1, ngay2, tk, ma_kh`)
   thì app hiện thông báo validate tiếng Việt từ Portal cho tới khi nhập đủ bộ lọc.
+- Bộ lọc trong metadata CHỈ lấy tham số mà `index()` (GET) thật sự nhận — không
+  lấy tham số của `store()`/`update()` (dữ liệu ghi). Hiện có **92 khoá lọc**
+  trên 165 màn; 13 danh mục có bộ lọc GET thật (vd `san_pham`, `ma_nt`,
+  `module_id`) nên mở được sheet lọc.
+- Danh mục `po.dict.podmgiamua` (~13.858 dòng) API BẮT BUỘC phân trang: app tự
+  nhận `meta.last_page` rồi bật phân trang server (kèm `page`, `search`). Các
+  danh mục khác tải hết một lần, tìm local.
+- `proc` trả `data` dạng object đơn (vd `in.proc.intransferincdvt`): app bọc
+  thành một dòng để vẫn hiển thị.
+- Màn hình tải lại khi đổi token / công ty / năm (`contextKey`) — dữ liệu kế
+  toán theo công ty và năm.
 
 ---
 

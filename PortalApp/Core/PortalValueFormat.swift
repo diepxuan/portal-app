@@ -13,12 +13,19 @@ enum PortalValueFormat {
     static func bool(_ value: Any?) -> String? {
         guard let value else { return nil }
 
-        if let flag = value as? Bool {
-            return flag ? "Có" : "Không"
+        // JSONSerialization trả số 0/1 dưới dạng NSNumber; `as? Bool` của Swift
+        // nhận nhầm chúng thành Bool. Phải xét NSNumber trước, chỉ nhận đúng
+        // kiểu CFBoolean mới là cờ đúng/sai.
+        if let number = value as? NSNumber {
+            if CFGetTypeID(number) == CFBooleanGetTypeID() {
+                return number.boolValue ? "Có" : "Không"
+            }
+
+            return nil
         }
 
-        if let number = value as? NSNumber, CFGetTypeID(number) == CFBooleanGetTypeID() {
-            return number.boolValue ? "Có" : "Không"
+        if let flag = value as? Bool {
+            return flag ? "Có" : "Không"
         }
 
         return nil
@@ -32,6 +39,16 @@ enum PortalValueFormat {
             return "—"
         }
 
+        // Xét NSNumber trước `as? Bool`: số 0/1 từ JSON là NSNumber, nếu xét
+        // Bool trước thì mọi cột số có giá trị 0/1 sẽ hiện "Không"/"Có".
+        if let number = value as? NSNumber {
+            if CFGetTypeID(number) == CFBooleanGetTypeID() {
+                return number.boolValue ? "Có" : "Không"
+            }
+
+            return NumberFormatter.localizedString(from: number, number: .decimal)
+        }
+
         if let flag = value as? Bool {
             return flag ? "Có" : "Không"
         }
@@ -40,17 +57,28 @@ enum PortalValueFormat {
             return text.isEmpty ? "—" : text
         }
 
-        if let number = value as? NSNumber {
-            if CFGetTypeID(number) == CFBooleanGetTypeID() {
-                return number.boolValue ? "Có" : "Không"
-            }
+        return String(describing: value)
+    }
 
-            let doubleValue = number.doubleValue
-            if doubleValue == doubleValue.rounded() && abs(doubleValue) < 1e15 {
-                return NumberFormatter.localizedString(from: number, number: .decimal)
-            }
+    /**
+     * Giá trị thô dạng chuỗi — dùng cho mã/id đưa vào đường dẫn API.
+     *
+     * KHÔNG thêm dấu phân cách nghìn: `stt_rec = 1234` phải thành "1234",
+     * không phải "1.234" (dấu chấm làm id sai → 404).
+     */
+    static func rawText(_ value: Any?) -> String {
+        guard let value else { return "" }
 
-            return NumberFormatter.localizedString(from: number, number: .decimal)
+        if value is NSNull {
+            return ""
+        }
+
+        if let text = value as? String {
+            return text
+        }
+
+        if let number = value as? NSNumber, CFGetTypeID(number) == CFBooleanGetTypeID() {
+            return number.boolValue ? "true" : "false"
         }
 
         return String(describing: value)

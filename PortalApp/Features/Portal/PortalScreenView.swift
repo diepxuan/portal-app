@@ -39,13 +39,32 @@ struct PortalScreenView: View {
     @State private var loadingPage = false
     @State private var error: String?
     @State private var search = ""
+    /// Từ khoá đã gửi lên server lần gần nhất — để `.task(id: search)` không
+    /// gọi tải lại ngay khi màn vừa mở (lúc đó `search` vẫn rỗng).
+    @State private var appliedSearch = ""
     @State private var filters: [String: String] = [:]
     @State private var showFilterSheet = false
     @State private var selected: PortalSelectedRow?
 
+    /// Danh mục có phân trang server (vd `po.dict.podmgiamua` ~13.858 dòng).
+    /// Mặc định danh mục tải hết một lần; chỉ bật khi API trả `meta.last_page`.
+    @State private var dictPaginates = false
+
     private var meta: PortalScreenMeta { target.meta }
     private var isDict: Bool { meta.kind == "dict" }
     private var hasSearchParam: Bool { meta.filters.contains("search") }
+
+    /// Đổi token / công ty / năm thì phải tải lại — dữ liệu kế toán theo
+    /// công ty và năm, giữ dữ liệu cũ là hiển thị SAI số liệu.
+    private var contextKey: String {
+        "\(session.token ?? "")|\(session.companyId ?? "")|\(session.year)"
+    }
+
+    /// Khoá lọc đưa vào sheet — BỎ `search` vì đã có ô tìm riêng ở đầu màn,
+    /// để lại thì người dùng thấy hai chỗ cùng một tham số.
+    private var sheetFilterKeys: [String] {
+        meta.filters.filter { $0 != "search" }
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -54,7 +73,21 @@ struct PortalScreenView: View {
         }
         .background(Tokens.Color.neutral)
         .navigationBarBackButtonHidden(true)
-        .task(id: session.token) {
+        .task(id: contextKey) {
+            await reload(reset: true)
+        }
+        .task(id: search) {
+            // Chỉ màn tìm phía SERVER mới cần gọi lại khi gõ. Danh mục không
+            // phân trang thì tìm LOCAL (filteredDictRows) — gõ tới đâu lọc tới đó.
+            guard hasSearchParam else { return }
+            if isDict, !dictPaginates { return }
+
+            let keyword = search.trimmingCharacters(in: .whitespaces)
+            // Màn vừa mở: `search` rỗng, `.task(id: contextKey)` đã tải rồi.
+            guard keyword != appliedSearch else { return }
+
+            try? await Task.sleep(nanoseconds: 400_000_000)
+            guard !Task.isCancelled else { return }
             await reload(reset: true)
         }
         .sheet(item: $selected) { item in
@@ -90,7 +123,9 @@ struct PortalScreenView: View {
                 searchField
             }
 
-            if !isDict, !meta.filters.isEmpty {
+            // Danh mục cũng có bộ lọc GET thật (vd `san_pham`, `ma_nt`,
+            // `module_id`) — có thì vẫn phải mở được, không chỉ chứng từ/báo cáo.
+            if !sheetFilterKeys.isEmpty {
                 filterButton
             }
         }
@@ -160,7 +195,10 @@ struct PortalScreenView: View {
             number: .decimal
         )
 
-        if !keyword.isEmpty, isDict {
+        // Danh mục tải hết một lần → tìm LOCAL, đếm đúng số dòng khớp.
+        // Danh mục phân trang server → kết quả tìm nằm ở server, phải dùng
+        // `total` của server chứ không đếm trang hiện tại.
+        if !keyword.isEmpty, isDict, !dictPaginates {
             return "\(filteredDictRows.count) kết quả cho \"\(keyword)\""
         }
 
@@ -211,22 +249,34 @@ struct PortalScreenView: View {
                     .foregroundColor(Tokens.Color.secondary)
             }
         } else {
-            List {
-                ForEach(Array(visible.enumerated()), id: \.offset) { _, row in
-                    Button {
-                        selected = PortalSelectedRow(data: row)
-                    } label: {
-                        dictRowView(row)
+            VStack(spacing: 0) {
+                List {
+                    ForEach(Array(visible.enumerated()), id: \.offset) { _, row in
+                        Button {
+                            selected = PortalSelectedRow(data: row)
+                        } label: {
+                            dictRowView(row)
+                        }
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
+                }
+                .listStyle(.plain)
+                .background(Tokens.Color.neutral)
+
+                // Danh mục phân trang server (vd `po.dict.podmgiamua`) — thiếu
+                // thanh này thì chỉ xem được trang 1 mà không biết còn trang.
+                if dictPaginates {
+                    paginationBar
                 }
             }
-            .listStyle(.plain)
-            .background(Tokens.Color.neutral)
         }
     }
 
     private var filteredDictRows: [[String: Any]] {
+        // Danh mục phân trang server: kết quả đã được server lọc theo `search`,
+        // lọc lại trên trang hiện tại sẽ làm mất dòng của trang khác.
+        if dictPaginates { return rows }
+
         let keyword = search.trimmingCharacters(in: .whitespaces).lowercased()
         guard !keyword.isEmpty else { return rows }
 
@@ -431,14 +481,30 @@ struct PortalScreenView: View {
         error = nil
 
         var query: [String: String] = [:]
-        if !isDict {
-            for (key, value) in filters {
-                let trimmed = value.trimmingCharacters(in: .whitespaces)
-                if !trimmed.isEmpty {
-                    query[key] = trimmed
+
+        // Bộ lọc dùng chung cho cả danh mục (13 danh mục có tham số lọc GET
+        // thật, vd `san_pham`) lẫn chứng từ / báo cáo / xử lý.
+        for (key, value) in filters {
+            let trimmed = value.trimmingCharacters(in: .whitespaces)
+            if !trimmed.isEmpty {
+                query[key] = trimmed
+            }
+        }
+
+        if isDict {
+            // Danh mục: mặc định tải hết một lần, tìm LOCAL. CHỈ khi API trả
+            // `meta` (vd `po.dict.podmgiamua` ~13.858 dòng, BẮT BUỘC phân
+            // trang) mới gửi `page` + `search` lên server.
+            if dictPaginates {
+                query["page"] = String(page)
+                if hasSearchParam {
+                    let keyword = search.trimmingCharacters(in: .whitespaces)
+                    if !keyword.isEmpty {
+                        query["search"] = keyword
+                    }
                 }
             }
-
+        } else {
             if hasSearchParam {
                 let keyword = search.trimmingCharacters(in: .whitespaces)
                 if !keyword.isEmpty {
@@ -463,6 +529,13 @@ struct PortalScreenView: View {
             if let current = result.currentPage {
                 page = current
             }
+
+            // API trả `meta` → danh mục này phân trang phía server.
+            if isDict, result.lastPage != nil {
+                dictPaginates = true
+            }
+
+            appliedSearch = search.trimmingCharacters(in: .whitespaces)
         } catch {
             self.error = (error as? APIError)?.message
                 ?? "Không tải được dữ liệu. Kiểm tra kết nối."
@@ -514,7 +587,9 @@ private struct PortalFilterSheet: View {
     var body: some View {
         NavigationStack {
             List {
-                ForEach(meta.filters, id: \.self) { key in
+                // BỎ `search` — đã có ô tìm riêng ở đầu màn; để lại thì có hai
+                // chỗ cùng điều khiển một tham số.
+                ForEach(meta.filters.filter { $0 != "search" }, id: \.self) { key in
                     filterRow(key)
                 }
             }
@@ -630,8 +705,9 @@ private struct PortalDetailSheet: View {
 
     private var idValue: String {
         guard let idField = meta.idField, let raw = row[idField] else { return "" }
-        let value = PortalValueFormat.text(raw)
-        return value == "—" ? "" : value
+        // Dùng rawText: id số (stt_rec, id) phải giữ nguyên "1234", không được
+        // thêm dấu phân cách nghìn thành "1.234" → đường dẫn API sai → 404.
+        return PortalValueFormat.rawText(raw)
     }
 
     private var object: [String: Any] {

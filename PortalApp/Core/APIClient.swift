@@ -324,7 +324,22 @@ final class APIClient {
             throw APIError(status: 0, message: "Máy chủ trả dữ liệu không đúng định dạng.", fieldErrors: [:])
         }
 
-        let rows = root["data"] as? [[String: Any]] ?? []
+        // Phần lớn trả `data` là MẢNG, nhưng một số màn `proc` (vd
+        // `in/proc/intransferincdvt`) trả `data` là MỘT OBJECT — đó là dữ liệu
+        // xem trước, không phải danh sách. Bọc lại thành mảng một dòng để
+        // màn hình vẫn hiển thị được, thay vì ra bảng rỗng.
+        let rows: [[String: Any]]
+        if let list = root["data"] as? [[String: Any]] {
+            rows = list
+        } else if let single = root["data"] as? [String: Any] {
+            rows = [single]
+        } else if root["data"] == nil {
+            // Không có khoá `data` — object phẳng, coi cả body là một dòng.
+            rows = [root]
+        } else {
+            rows = []
+        }
+
         let columns = root["columns"] as? [String] ?? []
         let meta = root["meta"] as? [String: Any]
 

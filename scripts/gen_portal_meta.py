@@ -28,7 +28,7 @@ for base_dir, ns in [
     (os.path.join(SRC, 'Http/Resources/V1'), 'Diepxuan\\Catalog\\Http\\Resources\\V1'),
     (os.path.join(SRC, 'Queries'), 'Diepxuan\\Catalog\\Queries'),
 ]:
-    for f in glob.glob(base_dir + '/**/*.php', recursive=True):
+    for f in sorted(glob.glob(base_dir + '/**/*.php', recursive=True)):
         rel = os.path.relpath(f, base_dir)[:-4].replace(os.sep, '\\')
         FQ_TO_FILE[ns + '\\' + rel] = f
 
@@ -150,7 +150,7 @@ def add_filter_label(module, key, label, prop):
     filter_labels_global[key][label] += 1
 
 
-blade_files = glob.glob(os.path.join(CAT, 'resources/views/**/*.blade.php'), recursive=True)
+blade_files = sorted(glob.glob(os.path.join(CAT, 'resources/views/**/*.blade.php'), recursive=True))
 for f in blade_files:
     s = open(f, encoding='utf-8', errors='ignore').read()
     rel = os.path.relpath(f, os.path.join(CAT, 'resources/views'))
@@ -200,7 +200,7 @@ for f in blade_files:
             options_global[key][(val, lab)] += 1
 
 # Livewire PHP: map field => 'nhãn' (reportColumnLabels...)
-for f in glob.glob(os.path.join(SRC, 'Http/Livewire/**/*.php'), recursive=True):
+for f in sorted(glob.glob(os.path.join(SRC, 'Http/Livewire/**/*.php'), recursive=True)):
     s = open(f, encoding='utf-8', errors='ignore').read()
     # chỉ lấy các cặp có giá trị tiếng Việt
     for k, v in re.findall(r"['\"]([a-z][a-z0-9_]{1,30})['\"]\s*=>\s*['\"]([^'\"]{2,60})['\"]", s):
@@ -214,8 +214,14 @@ for f in glob.glob(os.path.join(SRC, 'Http/Livewire/**/*.php'), recursive=True):
 def best(counter):
     if not counter:
         return None
-    # ưu tiên nhãn có dấu tiếng Việt, rồi số lần xuất hiện
-    return sorted(counter.items(), key=lambda kv: (VI_RE.search(kv[0]) is not None, kv[1]), reverse=True)[0][0]
+    # Ưu tiên nhãn có dấu tiếng Việt, rồi số lần xuất hiện. Hoà nhau thì xếp
+    # theo chữ cái — nếu không, thứ tự tuỳ vào thứ tự quét file (glob) nên mỗi
+    # máy sinh ra nhãn khác nhau, khó soát diff.
+    return sorted(
+        counter.items(),
+        key=lambda kv: (VI_RE.search(kv[0]) is not None, kv[1], kv[0]),
+        reverse=True,
+    )[0][0]
 
 
 # ---------------------------------------------------------------- screens
@@ -241,6 +247,23 @@ for f in sorted(glob.glob(os.path.join(SRC, 'Http/Api/V1/*/*/*Controller.php')))
     methods = set()
     for s in srcs:
         methods |= set(re.findall(r'function\s+(\w+)\s*\(', s))
+
+    # Bộ lọc chỉ lấy từ `index()` — tham số của `store()`/`update()` là dữ liệu
+    # GHI, API GET không nhận. Trước đây gom hết cả file nên metadata sinh ra
+    # tham số lọc mà API bỏ qua (vd `details` của codmbom, `ma_kho` của proc).
+    index_body = ''
+    for s in srcs:
+        mi = re.search(r'function\s+index\s*\(.*?\n    \}', s, re.S)
+        if mi:
+            index_body = mi.group(0)
+            break
+    accepts_all = 'request->except' in index_body
+    index_keys = set(re.findall(
+        r"'([a-zA-Z0-9_]+)'\s*=>\s*\[\s*'(?:nullable|required|sometimes)", index_body
+    ))
+    index_keys |= set(re.findall(
+        r"\$request->(?:query|input|get)\(\s*['\"]([a-zA-Z0-9_]+)['\"]", index_body
+    ))
 
     # Parameter của show() -> tên field id
     id_field = None
@@ -286,8 +309,10 @@ for f in sorted(glob.glob(os.path.join(SRC, 'Http/Api/V1/*/*/*Controller.php')))
                 if qf and qf not in q_files:
                     q_files.append(qf)
     filters = []
+    qs_all = []
     for qf in q_files:
         qs = open(qf, encoding='utf-8', errors='ignore').read()
+        qs_all.append(qs)
         for k in re.findall(r"\$q\[\s*['\"]([a-zA-Z0-9_]+)['\"]\s*\]", qs):
             if k not in filters:
                 filters.append(k)
@@ -297,13 +322,20 @@ for f in sorted(glob.glob(os.path.join(SRC, 'Http/Api/V1/*/*/*Controller.php')))
         for k in re.findall(r"\$q\[\s*['\"]([a-zA-Z0-9_]+)['\"]\s*\]\s*\?\?", qs):
             if k not in filters:
                 filters.append(k)
-    # tham số validate trong controller (search, ...)
-    for k in re.findall(r"'([a-z0-9_]+)'\s*=>\s*\[\s*'(?:nullable|required|sometimes)", all_src):
+    # tham số GET của `index()` (search, ...) — KHÔNG lấy tham số của
+    # `store()`/`update()`; `index()` không nhận thì UI lọc cũng vô tác dụng.
+    for k in sorted(index_keys):
         if k not in filters:
             filters.append(k)
-    for k in re.findall(r"\$request->(?:query|input|get)\(\s*['\"]([a-zA-Z0-9_]+)['\"]", all_src):
-        if k not in filters:
-            filters.append(k)
+    if accepts_all:
+        # Controller chuyển nguyên query sang Query (`request->except`) —
+        # mọi khoá Query biết đều là tham số GET hợp lệ.
+        for k in re.findall(r"\$q\[\s*['\"]([a-zA-Z0-9_]+)['\"]\s*\]", '\n'.join(qs_all)):
+            if k not in filters:
+                filters.append(k)
+    else:
+        # Bỏ khoá Query mà `index()` không nhận (không gửi thì API bỏ qua).
+        filters = [k for k in filters if k in index_keys]
     filters = [k for k in filters if k not in ('page', 'per_page', 'ma_cty')]
     # search đứng đầu nếu có
     if 'search' in filters:
