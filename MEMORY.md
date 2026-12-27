@@ -5,7 +5,7 @@
 Memory dài hạn cho Bột trên dự án `portal-app`. Ghi lại quyết định, bài học, trạng thái thật.
 Đọc trước mọi task lớn để không lặp lại lỗi cũ.
 
-Cập nhật lần cuối: 2026-12-18 — chuyển sang Swift + SwiftUI (PR #42), `dev.sh` watch tự chạy lại (PR #43), quy tắc DSH (PR #41), chạm menu mở màn danh mục.
+Cập nhật lần cuối: 2026-12-26 — màn native tổng quát `PortalScreenView` + metadata sinh từ Portal (165 màn API V1); 2026-12-18 chuyển sang Swift + SwiftUI (PR #42), `dev.sh` watch tự chạy lại (PR #43), quy tắc DSH (PR #41), chạm menu mở màn danh mục.
 
 ---
 
@@ -993,8 +993,37 @@ Tool write yêu cầu đọc file trong cùng turn trước khi overwrite.
 
 ### 6.4 Còn thiếu trong repo
 
-- Các màn hình nghiệp vụ khác ngoài 11 danh mục (chờ API)
-- 495 màn report/voucher còn chờ làm native (hiện chỉ có màn danh mục)
+- Thao tác GHI (thêm/sửa/xoá) danh mục/chứng từ: metadata đã có cờ `writable`
+  (13 dict + 2 proc) nhưng UI mới chỉ đọc (list + chi tiết + lọc).
+- Một số báo cáo yêu cầu tham số bắt buộc: app hiện lỗi validate từ Portal,
+  chưa có form gợi ý giá trị mặc định như web.
+- Nhãn cột báo cáo động: API Portal chưa trả `column_labels` từ `sysReportResx`;
+  nhãn lấy từ view/Livewire qua metadata sinh sẵn, thiếu thì hiện tên cột thô.
+
+### 6.4c Màn native tổng quát (2026-12-26)
+
+- `scripts/gen_portal_meta.py` đọc `../portal/diepxuan/laravel-catalog` → sinh
+  `PortalApp/Core/PortalScreens.generated.swift`: **165 màn** (44 dict, 41 vch, 73 rpt, 7 proc),
+  **92 khoá lọc**, 374 khoá field.
+- `PortalApp/Features/Portal/PortalScreenView.swift`: renderer chung dict/vch/rpt/proc
+  (tìm local cho dict; bảng cột động + bộ lọc + phân trang server + chi tiết + details).
+- `PortalApp/Core/APIClient.swift`: thêm `fetchPortalList`, `fetchPortalDetail`, `fetchPortalDetails`.
+- `PortalApp/Core/PortalValueFormat.swift`: định dạng giá trị động + quy ước `ksd`.
+
+Đã sửa sau review PR #50:
+- **NSNumber vs Bool**: `JSONSerialization` trả số 0/1 là `NSNumber` mà `as? Bool`
+  của Swift nhận nhầm → mọi cột số 0/1 hiện "Không"/"Có". Đã xét `NSNumber` +
+  `CFBooleanGetTypeID` trước; thêm `rawText()` cho id (không chèn dấu nghìn).
+- **Bộ lọc**: generator chỉ lấy tham số `index()` (GET), bỏ tham số của
+  `store()`/`update()`. 200 → **92 khoá lọc**; bỏ hẳn `details`.
+- **Dict phân trang**: `po.dict.podmgiamua` (~13.858 dòng) API bắt buộc phân trang
+  → app tự bật khi API trả `meta.last_page` (trước kia chỉ thấy 50 dòng đầu).
+- **`proc` object đơn**: `in.proc.intransferincdvt`, `gl.proc.gltransferglcdtk`
+  trả `data` là object → bọc thành 1 dòng thay vì bảng rỗng.
+- **Đổi context**: màn tải lại theo `contextKey` (token|công ty|năm).
+- **Generator tái lập**: `sorted(glob)` + tie-break theo chữ cái trong `best()`.
+- **Tìm kiếm**: `search` nằm ở `.task(id: search)` cho màn tìm server (debounce
+  400ms), dict không phân trang thì tìm local; bỏ `search` khỏi sheet bộ lọc.
 
 ### 6.4b Bundle ID — ĐÃ CHỐT
 
@@ -1017,6 +1046,7 @@ Tool write yêu cầu đọc file trong cùng turn trước khi overwrite.
 | Chọn năm | `PortalApp/Features/Drawer/DrawerView.swift` (`YearView`) | `Livewire/Si/Vch/YearSelector.php` + `InputYearWorked` |
 | Cây menu | `PortalApp/Features/Menu/MenuTreeView.swift` | `GET /api/v1/system/menu` (hiện cả node tắt). Chạm tên → mở màn danh mục nếu có, không thì modal |
 | 11 danh mục | `PortalApp/Features/Dict/DictListView.swift` + `DictConfigs.swift` | `GET /{module}/dict/{slug}` |
+| 165 màn Portal API V1 | `PortalApp/Features/Portal/PortalScreenView.swift` + `Core/PortalScreens.generated.swift` | controller/resource/query/view Portal qua `scripts/gen_portal_meta.py` |
 
 Nhãn tiếng Việt chép nguyên từ view gốc. Quy tắc năm: `InputYearWorked::FIRST_YEAR = 2016`,
 `availableYears()` = 2016 → năm hiện tại + 1.

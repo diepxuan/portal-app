@@ -274,4 +274,129 @@ final class APIClient {
 
         return items
     }
+
+    // MARK: - Màn hình nghiệp vụ (sinh từ Portal API V1)
+
+    /// Kết quả một trang danh sách của Portal API V1.
+    struct PortalListResult {
+        let rows: [[String: Any]]
+        /// Tên cột do server trả (`columns`) — rỗng nếu API không trả.
+        let columns: [String]
+        let total: Int?
+        let currentPage: Int?
+        let lastPage: Int?
+    }
+
+    /// Ghép query string, mã hoá đúng giá trị người dùng nhập.
+    private func buildPath(_ endpoint: String, query: [String: String]) -> String {
+        let items = query
+            .filter { !$0.value.isEmpty }
+            .sorted { $0.key < $1.key }
+            .map { key, value -> String in
+                var allowed = CharacterSet.urlQueryAllowed
+                allowed.remove(charactersIn: "&+=?#")
+                let encodedKey = key.addingPercentEncoding(withAllowedCharacters: allowed) ?? key
+                let encodedValue = value.addingPercentEncoding(withAllowedCharacters: allowed) ?? value
+                return "\(encodedKey)=\(encodedValue)"
+            }
+        guard !items.isEmpty else { return endpoint }
+        return endpoint + "?" + items.joined(separator: "&")
+    }
+
+    /// Gọi danh sách bất kỳ của Portal API V1.
+    ///
+    /// Hai shape thực tế trong Portal:
+    /// - Danh mục: `{ data: [...] }`
+    /// - Chứng từ / báo cáo / xử lý: `{ data, columns, meta }` (có phân trang)
+    func fetchPortalList(
+        token: String,
+        endpoint: String,
+        query: [String: String] = [:]
+    ) async throws -> PortalListResult {
+        let data = try await perform(
+            buildPath(endpoint, query: query),
+            method: "GET",
+            token: token,
+            body: nil
+        )
+
+        guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            throw APIError(status: 0, message: "Máy chủ trả dữ liệu không đúng định dạng.", fieldErrors: [:])
+        }
+
+        // Phần lớn trả `data` là MẢNG, nhưng một số màn `proc` (vd
+        // `in/proc/intransferincdvt`) trả `data` là MỘT OBJECT — đó là dữ liệu
+        // xem trước, không phải danh sách. Bọc lại thành mảng một dòng để
+        // màn hình vẫn hiển thị được, thay vì ra bảng rỗng.
+        let rows: [[String: Any]]
+        if let list = root["data"] as? [[String: Any]] {
+            rows = list
+        } else if let single = root["data"] as? [String: Any] {
+            rows = [single]
+        } else if root["data"] == nil {
+            // Không có khoá `data` — object phẳng, coi cả body là một dòng.
+            rows = [root]
+        } else {
+            rows = []
+        }
+
+        let columns = root["columns"] as? [String] ?? []
+        let meta = root["meta"] as? [String: Any]
+
+        return PortalListResult(
+            rows: rows,
+            columns: columns,
+            total: meta?["total"] as? Int,
+            currentPage: meta?["current_page"] as? Int,
+            lastPage: meta?["last_page"] as? Int
+        )
+    }
+
+    /// Gọi chi tiết một bản ghi: `GET {endpoint}/{id}`.
+    ///
+    /// Portal có thể trả `{ data: {...} }` (JsonResource) hoặc object phẳng —
+    /// cả hai đều được chuẩn hoá về `[String: Any]`.
+    func fetchPortalDetail(token: String, endpoint: String, id: String) async throws -> [String: Any] {
+        var allowed = CharacterSet.urlPathAllowed
+        allowed.remove(charactersIn: "/?#")
+        let encodedId = id.addingPercentEncoding(withAllowedCharacters: allowed) ?? id
+        let data = try await perform(
+            endpoint + "/" + encodedId,
+            method: "GET",
+            token: token,
+            body: nil
+        )
+
+        guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            throw APIError(status: 0, message: "Máy chủ trả dữ liệu không đúng định dạng.", fieldErrors: [:])
+        }
+
+        if let nested = root["data"] as? [String: Any] {
+            return nested
+        }
+
+        return root
+    }
+
+    /// Gọi sub-resource chi tiết dòng: `GET {endpoint}/{id}/details`.
+    func fetchPortalDetails(token: String, endpoint: String, id: String) async throws -> [[String: Any]] {
+        var allowed = CharacterSet.urlPathAllowed
+        allowed.remove(charactersIn: "/?#")
+        let encodedId = id.addingPercentEncoding(withAllowedCharacters: allowed) ?? id
+        let data = try await perform(
+            endpoint + "/" + encodedId + "/details",
+            method: "GET",
+            token: token,
+            body: nil
+        )
+
+        guard
+            let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+            let rows = root["data"] as? [[String: Any]]
+        else {
+            return []
+        }
+
+        return rows
+    }
 }

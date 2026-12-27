@@ -176,6 +176,39 @@ validate quyền, và trả lỗi đúng. Portal đã sửa xong phần này.
 | Rate limit 60 req/phút | Màn 3.6k dòng phải phân trang | App |
 | Màn hình báo cáo chưa có API | 404 route shell | Portal |
 
+## 5c. Màn native tổng quát — 2026-12-26
+
+Đọc mã nguồn Portal API V1 (`src/Http/Api/V1/**/*Controller.php`) thấy **165 màn**
+có controller (44 `Dict`, 41 `Vch`, 73 `Rpt`, 7 `Proc`). App đã dựng renderer
+native tổng quát `PortalScreenView` + metadata tự sinh
+`PortalApp/Core/PortalScreens.generated.swift` (chạy `python3 scripts/gen_portal_meta.py`).
+
+| Nhóm | Số màn | Cách hiển thị |
+|---|---:|---|
+| `dict` danh mục | 44 | 11 danh mục cũ dùng `DictListView` + SQLite; còn lại qua `PortalScreenView` (tải toàn bộ, tìm local, sheet đủ field) |
+| `vch` chứng từ | 41 | bảng cột động `{data, columns, meta}`, phân trang server; 11 màn có `show`, 7 có `details` |
+| `rpt` báo cáo | 73 | bảng cột động + bộ lọc động theo tham số Query, phân trang server |
+| `proc` xử lý | 7 | bảng cột động, phân trang server; 1 màn có `show` |
+
+Lưu ý:
+- Nhãn cột báo cáo lấy từ view/Livewire Portal qua metadata sinh sẵn; cột nào
+  Portal không có nhãn tiếng Việt thì hiện tên cột SQL thô (`sysReportResx` chỉ
+  có phía server Portal, API chưa trả `column_labels`).
+- Không sửa Portal: các controller alias/kế thừa vẫn tự dùng route module của nó.
+- Màn nào API yêu cầu tham số bắt buộc (vd `so/rpt/arrptbccn01sl` cần `ngay1, ngay2, tk, ma_kh`)
+  thì app hiện thông báo validate tiếng Việt từ Portal cho tới khi nhập đủ bộ lọc.
+- Bộ lọc trong metadata CHỈ lấy tham số mà `index()` (GET) thật sự nhận — không
+  lấy tham số của `store()`/`update()` (dữ liệu ghi). Hiện có **92 khoá lọc**
+  trên 165 màn; 13 danh mục có bộ lọc GET thật (vd `san_pham`, `ma_nt`,
+  `module_id`) nên mở được sheet lọc.
+- Danh mục `po.dict.podmgiamua` (~13.858 dòng) API BẮT BUỘC phân trang: app tự
+  nhận `meta.last_page` rồi bật phân trang server (kèm `page`, `search`). Các
+  danh mục khác tải hết một lần, tìm local.
+- `proc` trả `data` dạng object đơn (vd `in.proc.intransferincdvt`): app bọc
+  thành một dòng để vẫn hiển thị.
+- Màn hình tải lại khi đổi token / công ty / năm (`contextKey`) — dữ liệu kế
+  toán theo công ty và năm.
+
 ---
 
 ## 6. Cách tự kiểm lại

@@ -21,6 +21,10 @@ struct MenuTreeView: View {
      */
     var onSelectDict: ((DictConfig) -> Void)?
 
+    /// Chạm menu chưa có config riêng nhưng có metadata API V1 (165 màn) →
+    /// mở màn native generic `PortalScreenView`.
+    var onSelectPortal: ((PortalScreenTarget) -> Void)?
+
     @EnvironmentObject private var session: SessionStore
 
     @State private var roots: [MenuNode] = []
@@ -373,12 +377,16 @@ struct MenuTreeView: View {
     private func handleTap(_ node: MenuNode) {
         // Có config VÀ có nơi nhận điều hướng mới mở màn — thiếu callback thì
         // dùng modal, không im lặng không làm gì.
-        if let route = node.portal?.route,
-            let config = findDictConfig(route: route),
-            let onSelectDict
-        {
-            onSelectDict(config)
-            return
+        if let route = node.portal?.route {
+            if let config = findDictConfig(route: route), let onSelectDict {
+                onSelectDict(config)
+                return
+            }
+
+            if let meta = PortalScreens.meta(route: route), let onSelectPortal {
+                onSelectPortal(PortalScreenTarget(meta: meta, title: node.name))
+                return
+            }
         }
 
         selected = node
@@ -431,7 +439,9 @@ private struct MenuDetailSheet: View {
                         Text("Menu này chưa có màn hình tương ứng trong Portal.")
                             .font(.system(size: Tokens.FontSize.sm))
                             .foregroundColor(Tokens.Color.secondary)
-                    } else if node.portal?.route.flatMap({ findDictConfig(route: $0) }) == nil {
+                    } else if node.portal?.route.flatMap({ findDictConfig(route: $0) }) == nil,
+                        node.portal?.route.flatMap({ PortalScreens.meta(route: $0) }) == nil
+                    {
                         // Có màn trên Portal web nhưng CHƯA port sang native —
                         // nói rõ để user không tưởng app bị lỗi.
                         Text("Menu này có màn trên Portal web nhưng chưa có màn native trong app.")
