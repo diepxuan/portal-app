@@ -265,7 +265,11 @@ for f in sorted(glob.glob(os.path.join(SRC, 'Http/Api/V1/*/*/*Controller.php')))
         r"\$request->(?:query|input|get)\(\s*['\"]([a-zA-Z0-9_]+)['\"]", index_body
     ))
 
-    # Parameter của show() -> tên field id
+    # Parameter của show() (hoặc details()) -> tên field id
+    #
+    # Màn chỉ có `details()` mà không có `show()` (vd ca.vch.cavchca1) thì id
+    # nằm ở tham số của `details()`. Thiếu nhánh này, code lấy field đầu của
+    # Resource (`stt_rec0`) — SAI, route là `/cavchca1/{stt_rec}/details`.
     id_field = None
     m = re.search(r'function\s+show\s*\(([^)]*)\)', all_src, re.S)
     if m:
@@ -276,6 +280,12 @@ for f in sorted(glob.glob(os.path.join(SRC, 'Http/Api/V1/*/*/*Controller.php')))
             id_field = snake(pm.group(1))
         elif params:
             id_field = snake(params[0])
+    else:
+        md = re.search(r'function\s+details\s*\(([^)]*)\)', all_src, re.S)
+        if md:
+            pm = re.search(r'string\s+\$(\w+)', md.group(1))
+            if pm:
+                id_field = snake(pm.group(1))
 
     # fields từ Resource
     fields = []
