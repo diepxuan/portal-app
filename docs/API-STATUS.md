@@ -176,19 +176,21 @@ validate quyền, và trả lỗi đúng. Portal đã sửa xong phần này.
 | Rate limit 60 req/phút | Màn 3.6k dòng phải phân trang | App |
 | Màn hình báo cáo chưa có API | 404 route shell | Portal |
 
-## 5c. Màn native tổng quát — 2026-12-26
+## 5c. Màn native tổng quát — 2026-12-26 (cập nhật 2027-01-01: 278 màn)
 
-Đọc mã nguồn Portal API V1 (`src/Http/Api/V1/**/*Controller.php`) thấy **165 màn**
-có controller (44 `Dict`, 41 `Vch`, 73 `Rpt`, 7 `Proc`). App đã dựng renderer
+Đọc mã nguồn Portal API V1 (`src/Http/Api/V1/**/*Controller.php`) thấy **278 màn**
+có controller (50 `Dict`, 65 `Vch`, 154 `Rpt`, 9 `Proc`). App đã dựng renderer
 native tổng quát `PortalScreenView` + metadata tự sinh
 `PortalApp/Core/PortalScreens.generated.swift` (chạy `python3 scripts/gen_portal_meta.py`).
 
 | Nhóm | Số màn | Cách hiển thị |
 |---|---:|---|
-| `dict` danh mục | 44 | 11 danh mục cũ dùng `DictListView` + SQLite; còn lại qua `PortalScreenView` (tải toàn bộ, tìm local, sheet đủ field) |
-| `vch` chứng từ | 41 | bảng cột động `{data, columns, meta}`, phân trang server; 11 màn có `show`, 7 có `details` |
-| `rpt` báo cáo | 73 | bảng cột động + bộ lọc động theo tham số Query, phân trang server |
-| `proc` xử lý | 7 | bảng cột động, phân trang server; 1 màn có `show` |
+| `dict` danh mục | 50 | 11 danh mục cũ dùng `DictListView` + SQLite; còn lại qua `PortalScreenView` (tải toàn bộ, tìm local, sheet đủ field) |
+| `vch` chứng từ | 65 | bảng cột động `{data, columns, meta}`, phân trang server; 34 màn có `show`, 22 có `details` |
+| `rpt` báo cáo | 154 | bảng cột động + bộ lọc động theo tham số Query, phân trang server; 1 màn có `show` |
+| `proc` xử lý | 9 | bảng cột động, phân trang server; 1 màn có `show` |
+
+Tổng: 278 màn, 181 khoá lọc, 440 khoá field (360 field trên dòng SCREEN + nhãn toàn cục). 70 màn có cờ `writable`.
 
 Lưu ý:
 - Nhãn cột báo cáo lấy từ view/Livewire Portal qua metadata sinh sẵn; cột nào
@@ -198,9 +200,12 @@ Lưu ý:
 - Màn nào API yêu cầu tham số bắt buộc (vd `so/rpt/arrptbccn01sl` cần `ngay1, ngay2, tk, ma_kh`)
   thì app hiện thông báo validate tiếng Việt từ Portal cho tới khi nhập đủ bộ lọc.
 - Bộ lọc trong metadata CHỈ lấy tham số mà `index()` (GET) thật sự nhận — không
-  lấy tham số của `store()`/`update()` (dữ liệu ghi). Hiện có **92 khoá lọc**
-  trên 165 màn; 13 danh mục có bộ lọc GET thật (vd `san_pham`, `ma_nt`,
-  `module_id`) nên mở được sheet lọc.
+  lấy tham số của `store()`/`update()` (dữ liệu ghi). Hiện có **181 khoá lọc**
+  trên 278 màn, 255 màn có bộ lọc; 13 danh mục có bộ lọc GET thật (vd `san_pham`,
+  `ma_nt`, `module_id`) nên mở được sheet lọc.
+- `idField` lấy từ tham số `show()`; màn chỉ có `details()` (vd
+  `ca.vch.cavchca1/2/4`) lấy từ tham số `details()` — route là
+  `/{stt_rec}/details`, không phải field đầu Resource (`stt_rec0`).
 - Danh mục `po.dict.podmgiamua` (~13.858 dòng) API BẮT BUỘC phân trang: app tự
   nhận `meta.last_page` rồi bật phân trang server (kèm `page`, `search`). Các
   danh mục khác tải hết một lần, tìm local.

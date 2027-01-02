@@ -62,7 +62,7 @@ portal-app/
 ## 3b. Màn native tổng quát cho Portal API V1
 
 Portal tự đăng ký route API theo quy ước `/{module}/{kind}/{slug}`
-(`kind` = `dict | vch | rpt | proc`). App không viết tay 165 màn mà:
+(`kind` = `dict | vch | rpt | proc`). App không viết tay 278 màn mà:
 
 1. `scripts/gen_portal_meta.py` đọc controller / resource / query / view / Livewire
    của Portal (chỉ đọc, không sửa) → sinh `PortalApp/Core/PortalScreens.generated.swift`
